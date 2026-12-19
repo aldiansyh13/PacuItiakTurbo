@@ -74,11 +74,11 @@ Aturan kerja wajib:
 - `public/js/audio.js` (penyesuaian SFX & BGM Web Audio API)
 
 **Daftar Tugas Detail:**
-- [ ] Menjaga dan menyempurnakan siklus fase balapan (`launching` → `throwing` → `racing` → `finished` / `eliminated`).
-- [ ] Mengkalibrasi **4 statistik itik** (`launchPower`, `wingAgility`, `stamina`, `windResist`) di `computePhysicsProfile()` agar terasa signifikan di gameplay, termasuk aturan kapasitas kepak (`maxFlaps = stamina + 2`).
-- [ ] Menyempurnakan mekanik rintangan & pickup: stun **1 detik** saat menabrak orang-orangan sawah/layangan, eliminasi saat jatuh ke tanah, pemulihan stamina dari **Padi Emas** & **Updraft**, serta 3 efek **Turbo** (`speed`, `shield`, `lift`).
-- [ ] Merawat kualitas visual Canvas 2D di `renderer.js`: panggung start & 4 *pajoki* (`PAJOKI KAMU` terlihat jelas), penonton pematang sawah dengan variasi karakter & animasi gerak yang hidup, tebing Lembah Harau, *Rumah Gadang*, dan garis *FINISH* *Marawa*.
-- [ ] Menjalankan uji runtime render (`node --check` dan simulasi `RaceEngine` di semua fase) agar bebas `ReferenceError` sebelum digabung ke tim.
+- [x] Menjaga dan menyempurnakan siklus fase balapan (`launching` → `throwing` → `racing` → `finished` / `eliminated`).
+- [x] Mengkalibrasi **4 statistik itik** (`launchPower`, `wingAgility`, `stamina`, `windResist`) di `computePhysicsProfile()` agar terasa signifikan di gameplay, termasuk aturan kapasitas kepak (`maxFlaps = stamina + 2`).
+- [x] Menyempurnakan mekanik rintangan & pickup: stun **1 detik** saat menabrak orang-orangan sawah/layangan, eliminasi saat jatuh ke tanah, pemulihan stamina dari **Padi Emas** & **Updraft**, serta 3 efek **Turbo** (`speed`, `shield`, `lift`).
+- [x] Merawat kualitas visual Canvas 2D di `renderer.js`: panggung start & 4 *pajoki* (`PAJOKI KAMU` terlihat jelas), penonton pematang sawah dengan variasi karakter & animasi gerak yang hidup, tebing Lembah Harau, *Rumah Gadang*, dan garis *FINISH* *Marawa*.
+- [x] Menjalankan uji runtime render (`node --check` dan simulasi `RaceEngine` di semua fase) agar bebas `ReferenceError` sebelum digabung ke tim.
 
 **Output / Deliverable:**
 - Gameplay `60 FPS` yang seimbang, adiktif, bebas bug render, dan cocok untuk dimainkan juri dalam 1–2 menit.
