@@ -578,6 +578,16 @@
       this.prevRank = 4;
       this.finalStretchSent = false;
       this.nemesisOvertaken = false;
+      this.ambientCommentTimer = 1.6 + this._rng() * 1.0;
+      this.lowAltShoutCooldown = 0;
+      this.chiliShoutCount = 0;
+      this.maxChiliShouts = this._rng() < 0.5 ? 1 : 2;
+      this.chiliShoutCooldown = 0;
+      this.padiShoutCooldown = 0;
+      this.updraftShoutCooldown = 0;
+      this.nearMissShoutCooldown = 0;
+      this.overtakeShoutCooldown = 0;
+      this.bonkShoutCooldown = 0;
 
       this.telemetry = {
         maxSpeedKmh: 0,
@@ -826,6 +836,7 @@
       this.addPopup(`🔥 ${skill.toUpperCase()}!`, 320, this.player.y - 60, '#fb923c');
       this.spawnParticles(240, this.player.y, 20, ['#dc2626', '#f97316', '#facc15']);
       this._playAudio('playTurbo', this.duckBuild.turboEffect);
+      this._playAudio('playCrowdShout', 'turbo', { priority: 'high' });
       if (this.cb.onTicker) this.cb.onTicker(`ONDAAI! ${this.duckBuild.duckName} meledak dengan ${skill}!`);
       return true;
     }
@@ -984,6 +995,7 @@
           this._playAudio('playLaunch', perfect);
           this._playAudio('playQuack');
           this._playAudio('startBGM');
+          this._playAudio('playCrowdShout', perfect ? 'launch_perfect' : 'cheer', { priority: 'high' });
         }
         this.emitHud();
         return;
@@ -1116,16 +1128,41 @@
       // Check entities & collisions
       this.handleEntities(dt);
 
-      // Ticker events
+      // Ticker & Situational Minang Crowd Audio events
+      if (this.lowAltShoutCooldown > 0) this.lowAltShoutCooldown = Math.max(0, this.lowAltShoutCooldown - dt);
+      if (this.chiliShoutCooldown > 0) this.chiliShoutCooldown = Math.max(0, this.chiliShoutCooldown - dt);
+      if (this.padiShoutCooldown > 0) this.padiShoutCooldown = Math.max(0, this.padiShoutCooldown - dt);
+      if (this.updraftShoutCooldown > 0) this.updraftShoutCooldown = Math.max(0, this.updraftShoutCooldown - dt);
+      if (this.nearMissShoutCooldown > 0) this.nearMissShoutCooldown = Math.max(0, this.nearMissShoutCooldown - dt);
+      if (this.overtakeShoutCooldown > 0) this.overtakeShoutCooldown = Math.max(0, this.overtakeShoutCooldown - dt);
+      if (this.bonkShoutCooldown > 0) this.bonkShoutCooldown = Math.max(0, this.bonkShoutCooldown - dt);
+
+      if (p.y > GROUND_Y - 78 && this.lowAltShoutCooldown <= 0 && this.raceElapsed > 1.5) {
+        this.lowAltShoutCooldown = 7.0;
+        this._playAudio('playCrowdShout', 'fall_ground', { priority: 'high' });
+      }
+
       const nemesis = this.rivals[2];
+      const rank = this.getPlayerRank();
       if (!this.nemesisOvertaken && this.raceElapsed > 3 && p.distM > nemesis.distM + 8) {
         this.nemesisOvertaken = true;
+        this.overtakeShoutCooldown = 6.5;
         if (this.cb.onTicker) this.cb.onTicker(`ONDAAI! ${nemesis.name} disalip telak! Biar tahu rasa!`);
+        const okNem = this._audio && typeof this._audio.enqueueClip === 'function'
+          ? this._audio.enqueueClip('komentator_nemesis', 'samples', {
+              priority: 2,
+              displayText: 'BABAYO ITIAK DEN DANG, lambek itiak ang ma!',
+            })
+          : false;
+        if (!okNem) this._playAudio('playCrowdShout', 'overtake', { priority: 'high' });
       } else {
-        const rank = this.getPlayerRank();
         if (rank < this.prevRank && this.raceElapsed > 2.5) {
           if (this.cb.onTicker) {
             this.cb.onTicker(rank === 1 ? 'MENYALIP! Kamu sekarang memimpin di posisi #1!' : `Mantap! Naik ke posisi #${rank}!`);
+          }
+          if (this.overtakeShoutCooldown <= 0) {
+            this.overtakeShoutCooldown = 6.5;
+            this._playAudio('playCrowdShout', 'overtake', { priority: 'high' });
           }
         }
         this.prevRank = rank;
@@ -1133,7 +1170,26 @@
 
       if (!this.finalStretchSent && p.distM >= COURSE_METERS - 200) {
         this.finalStretchSent = true;
+        this._playAudio('setRaceBgmBoost', true);
+        this._playAudio('playCrowdShout', 'final_stretch', { priority: 'high' });
         if (this.cb.onTicker) this.cb.onTicker('200m TERAKHIR! Gerbang Marawa sudah di depan mata!');
+      }
+
+      // Sorakan penonton Minang acak & variatif dengan jeda alami agar Gandang Tambua tetap terdengar sebagai pelengkap
+      const voiceBusy = this._audio && typeof this._audio.isVoiceBusy === 'function' ? this._audio.isVoiceBusy() : false;
+      if (voiceBusy) {
+        this.ambientCommentTimer = Math.max(this.ambientCommentTimer, 2.0 + this._rng() * 1.4);
+      } else {
+        this.ambientCommentTimer -= dt;
+        if (this.ambientCommentTimer <= 0 && this.raceElapsed > 1.4 && p.distM < COURSE_METERS - 45) {
+          this.ambientCommentTimer = 2.4 + this._rng() * 1.8;
+          this._playAudio('enqueueAmbientRaceShout', {
+            phase: 'racing',
+            rank,
+            speedKmh: kmh,
+            distM: p.distM,
+          });
+        }
       }
 
       this.emitHud();
@@ -1165,6 +1221,15 @@
               this.addPopup('+CABAI TURBO!', 260, p.y - 38, '#f87171');
               this.spawnParticles(250, p.y, 10, ['#ef4444', '#fbbf24']);
               this._playAudio('playChili');
+              // Audio makan lado hanya keluar maksimal 1-2 kali per ronde agar tidak di-spam
+              if (this.chiliShoutCount < this.maxChiliShouts && this.chiliShoutCooldown <= 0) {
+                const triggerLado = this.chiliShoutCount === 0 || this._rng() < 0.5;
+                if (triggerLado) {
+                  this.chiliShoutCount += 1;
+                  this.chiliShoutCooldown = 9.0;
+                  this._playAudio('playCrowdShout', 'chili_eat', { priority: 'high', allowRepeat: true });
+                }
+              }
             } else {
               p.stamina = Math.min(p.maxStamina, p.stamina + this.phys.padiRestore);
               this.telemetry.padiCollected += 1;
@@ -1172,6 +1237,10 @@
               this.addPopup(`+${gainFlaps} KEPAK!`, 260, p.y - 38, '#4ade80');
               this.spawnParticles(250, p.y, 10, ['#facc15', '#4ade80']);
               this._playAudio('playPadi');
+              if (this.padiShoutCooldown <= 0 && this._rng() < 0.55) {
+                this.padiShoutCooldown = 9.5;
+                this._playAudio('playCrowdShout', 'padi_eat', { priority: 'normal', allowRepeat: false });
+              }
             }
           }
           continue;
@@ -1187,6 +1256,10 @@
               this.telemetry.updraftsUsed += 1;
               this.addPopup('ARUS ANGIN +', 260, p.y - 38, '#7dd3fc');
               this._playAudio('playUpdraft');
+              if (this.updraftShoutCooldown <= 0 && this._rng() < 0.6) {
+                this.updraftShoutCooldown = 10.0;
+                this._playAudio('playCrowdShout', 'updraft', { priority: 'normal', allowRepeat: false });
+              }
             }
           }
           continue;
@@ -1226,6 +1299,15 @@
           this.addPopup('BONK! STUN 1s!', 265, p.y - 42, '#f87171');
           this.spawnParticles(250, p.y, 12, ['#ef4444', '#fef3c7']);
           this._playAudio('playBonk');
+          if (this.bonkShoutCooldown <= 0) {
+            this.bonkShoutCooldown = 5.5;
+            if (item.type === 'kite' && this._audio && typeof this._audio.enqueueClip === 'function') {
+              const okKite = this._audio.enqueueClip('ondeh_tasangkuik', 'shouts', { priority: 2 });
+              if (!okKite) this._playAudio('playCrowdShout', 'tasangkuik', { priority: 'high' });
+            } else {
+              this._playAudio('playCrowdShout', 'tasangkuik', { priority: 'high' });
+            }
+          }
           if (this.cb.onTicker) this.cb.onTicker('Aduh! Kena stun 1 detik—awas jatuh ke sawah!');
         } else if (!item.nearChecked && !item.hitChecked && dxPx < -28 && dxPx > -75 && Math.abs(dyPx) < item.hh + 56) {
           item.nearChecked = true;
@@ -1233,6 +1315,10 @@
           p.turbo = Math.min(100, p.turbo + 12);
           this.addPopup('NYARIS! +12 TURBO', 265, p.y - 42, '#fde047');
           this._playAudio('playNearMiss');
+          if (this.nearMissShoutCooldown <= 0) {
+            this.nearMissShoutCooldown = 8.5;
+            this._playAudio('playCrowdShout', 'near_miss', { allowRepeat: false });
+          }
         }
       }
     }
@@ -1250,8 +1336,14 @@
 
       this.spawnParticles(250, GROUND_Y - 10, 26, ['#78350f', '#a16207', '#4d7c0f', '#fef3c7']);
       this.addPopup('TERELIMINASI! JATUH KE SAWAH!', 310, GROUND_Y - 68, '#ef4444');
-      this._playAudio('stopBGM');
-      this._playAudio('playEliminated');
+      this._playAudio('setRaceBgmBoost', false);
+      if (this._audio && typeof this._audio.playExclusiveFinishAudio === 'function') {
+        this._audio.playExclusiveFinishAudio('eliminated');
+      } else {
+        this._playAudio('stopBGM');
+        this._playAudio('clearVoiceQueue', true);
+        this._playAudio('playEliminated');
+      }
       if (this.cb.onTicker) {
         this.cb.onTicker(`WADUH SANAK! ${this.duckBuild.duckName} jatuh ke sawah — TERELIMINASI!`);
       }
@@ -1266,8 +1358,14 @@
       const won = rank === 1;
       this.player.distM = COURSE_METERS;
       this.spawnParticles(280, this.player.y, 35, ['#fbbf24', '#ef4444', '#4ade80', '#38bdf8']);
-      this._playAudio('stopBGM');
-      this._playAudio('playFinish', won);
+      this._playAudio('setRaceBgmBoost', false);
+      if (this._audio && typeof this._audio.playExclusiveFinishAudio === 'function') {
+        this._audio.playExclusiveFinishAudio(won ? 'win' : 'lose');
+      } else {
+        this._playAudio('stopBGM');
+        this._playAudio('clearVoiceQueue', true);
+        this._playAudio('playFinish', won);
+      }
 
       this._transitionPhase(PHASES.FINISHED);
       this._emitEndTelemetry(900);

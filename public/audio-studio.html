@@ -1,0 +1,1001 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Studio Audio Minang — PACU ITIAK TURBO</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="js/audio-catalog.js"></script>
+  <script defer src="js/audio.js"></script>
+  <style>
+    body {
+      overflow-y: auto;
+      user-select: text;
+    }
+    .studio-shell {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 18px 14px 48px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .studio-controls-grid {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr;
+      gap: 14px;
+    }
+    @media (max-width: 860px) {
+      .studio-controls-grid { grid-template-columns: 1fr; }
+    }
+    .status-banner {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .status-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 800;
+      border: 1.5px solid var(--gold);
+      background: #1c1917;
+      color: var(--gold-bright);
+    }
+    .pill.ok { border-color: #22c55e; color: #86efac; }
+    .pill.warn { border-color: #f59e0b; color: #fde68a; }
+    .pill.rec { border-color: #ef4444; background: #991b1b; color: #fff; animation: pulseGlow 0.7s infinite alternate; }
+    .voice-settings {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .voice-settings select,
+    .studio-input,
+    .studio-textarea {
+      width: 100%;
+      background: #fff;
+      color: #1c1917;
+      border: 2px solid #d6b67d;
+      border-radius: 10px;
+      padding: 7px 10px;
+      font-family: var(--font-sans);
+      font-size: 0.88rem;
+    }
+    .slider-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--cream);
+    }
+    .slider-row input[type="range"] {
+      width: 100%;
+      accent-color: var(--gold-bright);
+    }
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .section-head h2 {
+      font-family: var(--font-display);
+      color: var(--maroon-dark);
+      font-size: 1.25rem;
+    }
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .filter-btn {
+      background: #fde68a;
+      color: #451a03;
+      border: 1.5px solid #d97706;
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: 0.78rem;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .filter-btn.active {
+      background: var(--maroon);
+      color: #fff;
+      border-color: var(--maroon-dark);
+    }
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+      gap: 12px;
+    }
+    .audio-card {
+      background: #fffdf7;
+      border: 2px solid #e2c086;
+      border-radius: 14px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+    }
+    .audio-card.featured {
+      border-color: #dc2626;
+      box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.14);
+    }
+    .audio-card-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .shout-title {
+      font-family: var(--font-display);
+      font-size: 1.04rem;
+      font-weight: 800;
+      color: #7f1d1d;
+      line-height: 1.25;
+    }
+    .shout-meta {
+      font-size: 0.76rem;
+      color: #57534e;
+    }
+    .file-badge {
+      font-size: 0.7rem;
+      font-weight: 800;
+      padding: 3px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .file-badge.ready { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+    .file-badge.missing { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
+    .phonetic-label {
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: #78350f;
+      margin-bottom: 2px;
+      display: block;
+    }
+    .card-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .card-actions .btn {
+      padding: 6px 10px;
+      font-size: 0.76rem;
+      border-radius: 9px;
+    }
+    .btn-rec {
+      background: #1c1917;
+      color: #fca5a5;
+      border-color: #dc2626;
+    }
+    .btn-rec.recording {
+      background: #dc2626;
+      color: #fff;
+      border-color: #fbbf24;
+    }
+    .btn-ghost {
+      background: #f5f5f4;
+      color: #44403c;
+      border-color: #d6d3d1;
+    }
+    audio.mini-player {
+      width: 100%;
+      height: 34px;
+    }
+    .phonetic-preview {
+      background: #fffbeb;
+      border: 1.5px dashed #d97706;
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 0.84rem;
+      color: #451a03;
+    }
+    .batch-log {
+      font-family: ui-monospace, Consolas, monospace;
+      font-size: 0.78rem;
+      background: #14110f;
+      color: #fde68a;
+      border: 1.5px solid var(--gold);
+      border-radius: 10px;
+      padding: 8px 10px;
+      max-height: 120px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="studio-shell">
+    <header class="top-bar">
+      <div class="top-bar-left">
+        <a href="index.html" class="icon-btn small link-btn">← Kembali ke Game</a>
+      </div>
+      <div class="title-banner">
+        <span class="gonjong-wing left"></span>
+        <h1>🎙️ STUDIO AUDIO MINANG</h1>
+        <span class="gonjong-wing right"></span>
+      </div>
+      <div class="top-bar-actions">
+        <button id="btn-stop-all" class="icon-btn small" type="button">⏹️ Stop Suara</button>
+        <button id="btn-refresh-manifest" class="icon-btn small" type="button">🔄 Cek File</button>
+      </div>
+    </header>
+
+    <!-- Panel Status & Pengaturan Voice -->
+    <section class="card card-dark studio-controls-grid">
+      <div class="status-banner">
+        <div class="status-row">
+          <span id="pill-tts-engine" class="pill warn">⏳ Memeriksa server TTS...</span>
+          <span id="pill-file-count" class="pill">📁 0 / 25 File Teriakan Siap</span>
+        </div>
+        <p id="status-help-text" style="font-size:0.84rem;line-height:1.45;color:var(--cream);">
+          Gunakan studio ini untuk <strong>mendengarkan &amp; mengecek pelafalan</strong> semua teriakan bahasa Minang dan Uda Komentator.
+          Anda bisa langsung <strong>tes suara lewat Browser TTS</strong>, <strong>generate file .WAV via Gemini 3.8 TTS</strong> (jika <code>GEMINI_API_KEY</code> terisi di <code>.env</code>), atau <strong>rekam suara asli tim langsung dari mic</strong>!
+        </p>
+        <div class="status-row">
+          <button id="btn-gen-all-shouts" class="btn btn-primary" type="button">✨ Generate Semua 25 Teriakan (.WAV)</button>
+          <button id="btn-gen-all-samples" class="btn btn-secondary" type="button">🎙️ Generate 5 Sampel Komentator</button>
+        </div>
+        <div id="batch-log" class="batch-log hidden"></div>
+      </div>
+
+      <div class="voice-settings">
+        <label for="voice-select" style="font-size:0.82rem;font-weight:800;color:var(--gold-bright);">
+          🗣️ Pilih Voice Browser TTS (Untuk Preview Instan Tanpa API Key)
+        </label>
+        <select id="voice-select"></select>
+        <div class="slider-row">
+          <label>Kecepatan (Rate): <span id="rate-val">1.08</span>
+            <input id="rate-slider" type="range" min="0.75" max="1.45" step="0.03" value="1.08">
+          </label>
+          <label>Nada (Pitch): <span id="pitch-val">1.04</span>
+            <input id="pitch-slider" type="range" min="0.75" max="1.35" step="0.03" value="1.04">
+          </label>
+        </div>
+        <div id="voice-hint" style="font-size:0.76rem;color:#fde68a;"></div>
+      </div>
+    </section>
+
+    <!-- Bagian 0: Musik Latar Balapan (BGM + Pemotong Segmen + Auto-Ducking) -->
+    <section class="card card-cream pucuak-border">
+      <div class="section-head">
+        <h2>🎵 0. Musik Latar Balapan (BGM) — Potong Bagian Semangat &amp; Auto-Ducking</h2>
+        <span id="bgm-status-badge" class="file-badge missing">⏳ Belum ada file BGM (pakai Talempong Synth)</span>
+      </div>
+
+      <p style="font-size:0.84rem;color:#57534e;margin-bottom:10px;line-height:1.45;">
+        Upload file musik MP3/WAV milik Anda (atau taruh langsung di <code>public/audio/bgm/race-bgm.mp3</code>).
+        Pilih <strong>detik mulai &amp; detik akhir</strong> bagian yang paling bersemangat (~35–45 detik sesuai durasi balapan).
+        <strong>Auto-Ducking</strong> otomatis mengecilkan musik saat Uda Komentator bicara supaya suara komentator tetap paling jelas!
+      </p>
+
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;">
+        <input id="bgm-file-input" type="file" accept=".mp3,.wav,.ogg,.m4a,.webm,audio/*" class="studio-input" style="max-width:340px;">
+        <button id="btn-upload-bgm" class="btn btn-primary" type="button">⬆️ Upload &amp; Pasang BGM</button>
+      </div>
+
+      <audio id="bgm-preview-player" controls style="width:100%;margin-bottom:10px;" class="hidden"></audio>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:10px;">
+        <div>
+          <label class="phonetic-label" for="bgm-start-sec">Mulai Segmen (detik)</label>
+          <input id="bgm-start-sec" type="number" min="0" step="0.5" value="0" class="studio-input">
+          <button id="btn-mark-start" type="button" class="btn btn-ghost" style="margin-top:4px;padding:4px 8px;font-size:0.72rem;">⏱️ Set dari Posisi Play</button>
+        </div>
+        <div>
+          <label class="phonetic-label" for="bgm-end-sec">Akhir Segmen (detik, 0=penuh)</label>
+          <input id="bgm-end-sec" type="number" min="0" step="0.5" value="0" class="studio-input">
+          <button id="btn-mark-end" type="button" class="btn btn-ghost" style="margin-top:4px;padding:4px 8px;font-size:0.72rem;">⏱️ Set dari Posisi Play</button>
+        </div>
+        <div>
+          <label class="phonetic-label" for="bgm-vol">Volume Normal BGM: <span id="bgm-vol-val">24%</span></label>
+          <input id="bgm-vol" type="range" min="0.05" max="0.60" step="0.01" value="0.24" style="width:100%;accent-color:var(--maroon);">
+        </div>
+        <div>
+          <label class="phonetic-label" for="bgm-duck-vol">Saat Komentator Bicara: <span id="bgm-duck-val">9%</span></label>
+          <input id="bgm-duck-vol" type="range" min="0.02" max="0.30" step="0.01" value="0.09" style="width:100%;accent-color:var(--gold);">
+        </div>
+      </div>
+
+      <div class="card-actions">
+        <button id="btn-save-bgm-cfg" class="btn btn-secondary" type="button">💾 Simpan Potongan &amp; Volume</button>
+        <button id="btn-test-bgm-mix" class="btn btn-dark" type="button">🧪 Tes BGM + Komentator (Auto-Duck)</button>
+        <button id="btn-stop-bgm" class="btn btn-ghost" type="button">⏹️ Stop BGM</button>
+      </div>
+    </section>
+
+    <!-- Bagian 1: Uji Pelafalan Uda Komentator -->
+    <section class="card card-cream pucuak-border">
+      <div class="section-head">
+        <h2>🎤 1. Uji Pelafalan Uda Komentator AI (Teks Bebas &amp; 5 Skenario)</h2>
+        <span style="font-size:0.8rem;font-weight:700;color:#78350f;">Bandingkan Ejaan Mentah vs Ejaan Fonetik Minang</span>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px;">
+        <label class="phonetic-label" for="custom-commentary-input">Ketik kalimat komentator / bahasa Minang apa saja untuk dicek penyebutannya:</label>
+        <textarea id="custom-commentary-input" class="studio-textarea" rows="2">ONDEH MANDEH! Si Kuniang finis posisi #1 dalam 36.8 detik di lintasan 1000m dengan 2x nyaris tabrakan—babayo itiak den dang, sagiko se nyo?!</textarea>
+        <div class="phonetic-preview">
+          <strong>Hasil Normalisasi Fonetik untuk TTS:</strong>
+          <span id="custom-phonetic-out"></span>
+        </div>
+        <div class="card-actions">
+          <button id="btn-test-custom-phonetic" class="btn btn-primary" type="button">🔊 Dengar (Fonetik Minang)</button>
+          <button id="btn-test-custom-raw" class="btn btn-ghost" type="button">🤖 Bandingkan (Ejaan Mentah)</button>
+          <button id="btn-test-custom-ai" class="btn btn-secondary" type="button">✨ Dengar via Gemini 3.8 TTS</button>
+        </div>
+      </div>
+
+      <div id="samples-grid" class="cards-grid"></div>
+    </section>
+
+    <!-- Bagian 2: Katalog 25 Teriakan Penonton Bahasa Minang -->
+    <section class="card card-cream pucuak-border">
+      <div class="section-head">
+        <h2>📣 2. Katalog 25 Teriakan Penonton &amp; Joki Bahasa Minang</h2>
+        <span style="font-size:0.8rem;font-weight:700;color:#78350f;">File tersimpan di <code>public/audio/shouts/</code> dan otomatis diputar saat balapan!</span>
+      </div>
+
+      <div class="filter-bar" id="filter-bar">
+        <button class="filter-btn active" data-filter="all" type="button">Semua</button>
+        <button class="filter-btn" data-filter="featured" type="button">⭐ 6 Ikonik Utama</button>
+        <button class="filter-btn" data-filter="cutscene" type="button">🎬 Cutscene Panen</button>
+        <button class="filter-btn" data-filter="launch" type="button">🏹 Start &amp; Lemparan</button>
+        <button class="filter-btn" data-filter="cheer" type="button">🔥 Semangat &amp; Pickup</button>
+        <button class="filter-btn" data-filter="turbo" type="button">🌶️ Turbo</button>
+        <button class="filter-btn" data-filter="overtake" type="button">😎 Salip / Ejekan</button>
+        <button class="filter-btn" data-filter="bonk" type="button">💥 Nabrak &amp; Nyaris</button>
+        <button class="filter-btn" data-filter="finish" type="button">🏆 200m &amp; Finis</button>
+      </div>
+
+      <div id="shouts-grid" class="cards-grid"></div>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const el = (id) => document.getElementById(id);
+      let activeFilter = 'all';
+      let manifest = { ttsMode: 'browser-tts', ttsModel: 'web-speech-id', shouts: {}, samples: {} };
+      let mediaRecorder = null;
+      let activeRecKey = null;
+      let recChunks = [];
+      let recStream = null;
+
+      function logBatch(msg) {
+        const box = el('batch-log');
+        box.classList.remove('hidden');
+        box.textContent += msg + '\n';
+        box.scrollTop = box.scrollHeight;
+      }
+
+      function populateVoiceSelect() {
+        const sel = el('voice-select');
+        const voices = PacuItiak.Audio.listBrowserVoices().sort((a, b) => b.score - a.score);
+        const prev = sel.value;
+        sel.innerHTML = '';
+
+        if (voices.length === 0) {
+          const opt = document.createElement('option');
+          opt.value = '';
+          opt.textContent = '(Tidak ada voice browser terdeteksi — coba reload atau gunakan Edge/Chrome)';
+          sel.appendChild(opt);
+          el('voice-hint').textContent = 'Tip: Microsoft Edge menyediakan voice Microsoft Ardi/Gadis Online (Indonesia) gratis.';
+          return;
+        }
+
+        const hasId = voices.some((v) => v.score >= 55);
+        for (const v of voices) {
+          const opt = document.createElement('option');
+          opt.value = v.voiceURI;
+          const badge = v.score >= 80 ? '⭐ ID ' : v.score >= 55 ? '✅ MS ' : '';
+          opt.textContent = `${badge}${v.name} (${v.lang})`;
+          sel.appendChild(opt);
+        }
+        if (prev && voices.some((v) => v.voiceURI === prev)) {
+          sel.value = prev;
+        }
+        el('voice-hint').textContent = hasId
+          ? '✅ Voice Indonesia/Melayu siap! Anda bisa langsung klik Tes Browser TTS di tiap kartu.'
+          : '⚠️ Browser ini hanya punya voice Bahasa Inggris lokal. Buka http://localhost:3000/audio-studio.html di Microsoft Edge atau Chrome (online) untuk voice Indonesia, atau isi GEMINI_API_KEY di .env.';
+      }
+
+      function getTtsOptions(extra = {}) {
+        return {
+          voiceURI: el('voice-select').value || '',
+          rate: Number(el('rate-slider').value) || 1.08,
+          pitch: Number(el('pitch-slider').value) || 1.04,
+          allowNonIndonesian: true,
+          forceBrowser: true,
+          ...extra
+        };
+      }
+
+      function updateCustomPhoneticPreview() {
+        const raw = el('custom-commentary-input').value;
+        el('custom-phonetic-out').textContent = PacuItiak.AudioCatalog.normalizeMinangForTTS(raw, 'browser');
+      }
+
+      async function reloadManifestAndRender() {
+        manifest = await PacuItiak.Audio.refreshManifest();
+        const shoutCount = Object.keys(manifest.shouts || {}).length;
+        const totalShouts = PacuItiak.AudioCatalog.CROWD_SHOUTS.length;
+
+        const pill = el('pill-tts-engine');
+        if (manifest.ttsMode === 'gemini-tts') {
+          pill.className = 'pill ok';
+          pill.textContent = `🟢 ${manifest.ttsModel} Aktif (Native Minangkabau)`;
+        } else if (manifest.ttsMode === 'openai-tts') {
+          pill.className = 'pill ok';
+          pill.textContent = `🟢 ${manifest.ttsModel} Aktif`;
+        } else {
+          pill.className = 'pill warn';
+          pill.textContent = '🟡 Mode Browser TTS / Rekam Mic (Belum ada API Key di .env)';
+        }
+
+        el('pill-file-count').textContent = `📁 ${shoutCount} / ${totalShouts} File Teriakan Siap`;
+        el('pill-file-count').className = shoutCount > 0 ? 'pill ok' : 'pill';
+
+        renderBgmPanel();
+        renderSamples();
+        renderShouts();
+      }
+
+      function renderBgmPanel() {
+        const bgm = manifest.bgm || { available: false, config: {} };
+        const cfg = bgm.config || {};
+        const badge = el('bgm-status-badge');
+        const player = el('bgm-preview-player');
+        if (bgm.available && bgm.url) {
+          badge.className = 'file-badge ready';
+          badge.textContent = `✅ Aktif: ${bgm.file} (${((bgm.sizeBytes || 0) / (1024 * 1024)).toFixed(2)} MB)`;
+          if (player.dataset.url !== bgm.url) {
+            player.src = bgm.url;
+            player.dataset.url = bgm.url;
+          }
+          player.classList.remove('hidden');
+        } else {
+          badge.className = 'file-badge missing';
+          badge.textContent = '⏳ Belum ada file BGM (pakai Talempong Synth bawaan)';
+          player.classList.add('hidden');
+        }
+        el('bgm-start-sec').value = Number(cfg.startSec || 0);
+        el('bgm-end-sec').value = Number(cfg.endSec || 0);
+        el('bgm-vol').value = Number(cfg.volume || 0.24);
+        el('bgm-vol-val').textContent = `${Math.round(Number(cfg.volume || 0.24) * 100)}%`;
+        el('bgm-duck-vol').value = Number(cfg.duckVolume || 0.09);
+        el('bgm-duck-val').textContent = `${Math.round(Number(cfg.duckVolume || 0.09) * 100)}%`;
+      }
+
+      function readBgmFormConfig() {
+        return {
+          startSec: Math.max(0, Number(el('bgm-start-sec').value) || 0),
+          endSec: Math.max(0, Number(el('bgm-end-sec').value) || 0),
+          volume: Number(el('bgm-vol').value) || 0.24,
+          duckVolume: Number(el('bgm-duck-vol').value) || 0.09,
+          playbackRate: 1.0
+        };
+      }
+
+      function matchesFilter(item) {
+        if (activeFilter === 'all') return true;
+        if (activeFilter === 'featured') return Boolean(item.featured);
+        if (activeFilter === 'cutscene') return item.category === 'cutscene';
+        if (activeFilter === 'launch') return item.category.startsWith('launch');
+        if (activeFilter === 'cheer') return ['cheer', 'chili_eat', 'padi_eat', 'updraft'].includes(item.category);
+        if (activeFilter === 'turbo') return item.category === 'turbo';
+        if (activeFilter === 'overtake') return item.category === 'overtake';
+        if (activeFilter === 'bonk') return ['tasangkuik', 'fall_ground', 'near_miss'].includes(item.category);
+        if (activeFilter === 'finish') return ['final_stretch', 'finish_win', 'finish_lose'].includes(item.category);
+        return true;
+      }
+
+      async function generateOne(kind, id, text, voice, style, btnEl) {
+        const origLabel = btnEl ? btnEl.textContent : '';
+        if (btnEl) {
+          btnEl.disabled = true;
+          btnEl.textContent = '⏳ Generating...';
+        }
+        try {
+          const res = await fetch('/api/audio/generate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ kind, id, text, voice, style, raw: kind === 'shouts' })
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            throw new Error(data.error || `HTTP ${res.status}`);
+          }
+          logBatch(`✅ Berhasil generate ${kind}/${data.file} (${(data.sizeBytes / 1024).toFixed(1)} KB)`);
+          await reloadManifestAndRender();
+          PacuItiak.Audio.playShoutById(id, kind);
+          return true;
+        } catch (err) {
+          const msg = err.message === 'NO_TTS_API_KEY'
+            ? 'API Key belum diisi! Salin .env.example menjadi .env lalu isi GEMINI_API_KEY=... dan restart `npm start`.'
+            : err.message;
+          logBatch(`❌ Gagal generate ${kind}/${id}: ${msg}`);
+          alert(msg);
+          return false;
+        } finally {
+          if (btnEl) {
+            btnEl.disabled = false;
+            btnEl.textContent = origLabel;
+          }
+        }
+      }
+
+      async function toggleRecord(kind, id, btnEl) {
+        const recKey = `${kind}:${id}`;
+        if (mediaRecorder && mediaRecorder.state === 'recording') {
+          const sameTarget = activeRecKey === recKey;
+          mediaRecorder.stop();
+          if (sameTarget) return;
+        }
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          alert('Browser tidak mendukung rekaman mikrofon (getUserMedia).');
+          return;
+        }
+
+        try {
+          recStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+            ? 'audio/webm;codecs=opus'
+            : MediaRecorder.isTypeSupported('audio/webm')
+              ? 'audio/webm'
+              : '';
+          mediaRecorder = mimeType ? new MediaRecorder(recStream, { mimeType }) : new MediaRecorder(recStream);
+          activeRecKey = recKey;
+          recChunks = [];
+
+          btnEl.classList.add('recording');
+          btnEl.textContent = '⏹️ Stop & Simpan';
+
+          mediaRecorder.ondataavailable = (ev) => {
+            if (ev.data && ev.data.size > 0) recChunks.push(ev.data);
+          };
+
+          mediaRecorder.onstop = async () => {
+            btnEl.classList.remove('recording');
+            btnEl.textContent = '⏳ Menyimpan...';
+            if (recStream) {
+              recStream.getTracks().forEach((t) => t.stop());
+              recStream = null;
+            }
+            const blob = new Blob(recChunks, { type: mediaRecorder.mimeType || 'audio/webm' });
+            const reader = new FileReader();
+            reader.onloadend = async () => {
+              try {
+                const res = await fetch('/api/audio/save', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    kind,
+                    id,
+                    mimeType: blob.type || 'audio/webm',
+                    dataBase64: reader.result
+                  })
+                });
+                const data = await res.json();
+                if (!res.ok || !data.ok) throw new Error(data.error || 'Gagal menyimpan');
+                logBatch(`🎙️ Rekaman tersimpan ke public/audio/${kind}/${data.file} (${(data.sizeBytes / 1024).toFixed(1)} KB)`);
+                await reloadManifestAndRender();
+                PacuItiak.Audio.playShoutById(id, kind);
+              } catch (err) {
+                alert('Gagal menyimpan rekaman (pastikan buka lewat http://localhost:3000): ' + err.message);
+              } finally {
+                btnEl.textContent = '🎙️ Rekam Mic';
+                activeRecKey = null;
+              }
+            };
+            reader.readAsDataURL(blob);
+          };
+
+          mediaRecorder.start();
+        } catch (err) {
+          alert('Izin mikrofon ditolak atau tidak tersedia: ' + err.message);
+        }
+      }
+
+      async function deleteAudioFile(kind, id) {
+        if (!confirm(`Hapus file audio untuk "${id}"?`)) return;
+        const res = await fetch('/api/audio/delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ kind, id })
+        });
+        if (res.ok) {
+          logBatch(`🗑️ File ${kind}/${id} dihapus.`);
+          await reloadManifestAndRender();
+        }
+      }
+
+      function renderSamples() {
+        const grid = el('samples-grid');
+        grid.innerHTML = '';
+
+        for (const item of PacuItiak.AudioCatalog.COMMENTATOR_SAMPLES) {
+          const fileInfo = manifest.samples?.[item.id];
+          const card = document.createElement('div');
+          card.className = 'audio-card';
+
+          const top = document.createElement('div');
+          top.className = 'audio-card-top';
+          const titleBox = document.createElement('div');
+          titleBox.innerHTML = `<div class="shout-title">${item.label}</div><div class="shout-meta">ID: <code>${item.id}</code> • Voice AI: ${item.voice}</div>`;
+          const badge = document.createElement('span');
+          badge.className = `file-badge ${fileInfo ? 'ready' : 'missing'}`;
+          badge.textContent = fileInfo ? `✅ ${fileInfo.file}` : '⏳ Belum ada file';
+          top.appendChild(titleBox);
+          top.appendChild(badge);
+          card.appendChild(top);
+
+          const ta = document.createElement('textarea');
+          ta.className = 'studio-textarea';
+          ta.rows = 2;
+          ta.value = item.ttsTextGemini || item.text;
+          card.appendChild(ta);
+
+          if (fileInfo) {
+            const audioEl = document.createElement('audio');
+            audioEl.className = 'mini-player';
+            audioEl.controls = true;
+            audioEl.src = fileInfo.url;
+            card.appendChild(audioEl);
+          }
+
+          const actions = document.createElement('div');
+          actions.className = 'card-actions';
+
+          const btnBrowser = document.createElement('button');
+          btnBrowser.type = 'button';
+          btnBrowser.className = 'btn btn-dark';
+          btnBrowser.textContent = '🔊 Tes Browser TTS';
+          btnBrowser.onclick = () => {
+            PacuItiak.Audio.unlock();
+            PacuItiak.Audio.speakCommentary(ta.value, getTtsOptions());
+          };
+
+          const btnGen = document.createElement('button');
+          btnGen.type = 'button';
+          btnGen.className = 'btn btn-secondary';
+          btnGen.textContent = '✨ Generate .WAV';
+          btnGen.onclick = () => {
+            const rawVal = ta.value.trim();
+            const norm = rawVal.includes('<shout>') ? rawVal : PacuItiak.AudioCatalog.normalizeMinangForTTS(rawVal, 'gemini');
+            generateOne('samples', item.id, norm, item.voice, item.style, btnGen);
+          };
+
+          const btnRec = document.createElement('button');
+          btnRec.type = 'button';
+          btnRec.className = 'btn btn-rec';
+          btnRec.textContent = '🎙️ Rekam Mic';
+          btnRec.onclick = () => toggleRecord('samples', item.id, btnRec);
+
+          actions.appendChild(btnBrowser);
+          actions.appendChild(btnGen);
+          actions.appendChild(btnRec);
+
+          if (fileInfo) {
+            const btnDel = document.createElement('button');
+            btnDel.type = 'button';
+            btnDel.className = 'btn btn-ghost';
+            btnDel.textContent = '🗑️';
+            btnDel.title = 'Hapus file';
+            btnDel.onclick = () => deleteAudioFile('samples', item.id);
+            actions.appendChild(btnDel);
+          }
+
+          card.appendChild(actions);
+          grid.appendChild(card);
+        }
+      }
+
+      function renderShouts() {
+        const grid = el('shouts-grid');
+        grid.innerHTML = '';
+
+        const items = PacuItiak.AudioCatalog.CROWD_SHOUTS.filter(matchesFilter);
+        for (const item of items) {
+          const fileInfo = manifest.shouts?.[item.id];
+          const card = document.createElement('div');
+          card.className = 'audio-card' + (item.featured ? ' featured' : '');
+
+          const top = document.createElement('div');
+          top.className = 'audio-card-top';
+          const titleBox = document.createElement('div');
+          titleBox.innerHTML = `<div class="shout-title">${item.featured ? '⭐ ' : ''}"${item.displayText}"</div>
+            <div class="shout-meta">${item.meaning}<br><code>${item.id}</code> • Event: <strong>${item.category}</strong> • Voice AI: ${item.voice}</div>`;
+          const badge = document.createElement('span');
+          badge.className = `file-badge ${fileInfo ? 'ready' : 'missing'}`;
+          badge.textContent = fileInfo ? `✅ ${fileInfo.file}` : '⏳ Belum ada file';
+          top.appendChild(titleBox);
+          top.appendChild(badge);
+          card.appendChild(top);
+
+          const label = document.createElement('label');
+          label.className = 'phonetic-label';
+          label.textContent = 'Teks Gemini 3.8 TTS (Minang Native — bisa diedit lalu Generate .WAV):';
+          const input = document.createElement('input');
+          input.type = 'text';
+          input.className = 'studio-input';
+          input.value = item.ttsTextGemini;
+          card.appendChild(label);
+          card.appendChild(input);
+
+          const styleLabel = document.createElement('label');
+          styleLabel.className = 'phonetic-label';
+          styleLabel.textContent = 'Gaya / Energi Suara (Style Gemini TTS):';
+          const styleInput = document.createElement('input');
+          styleInput.type = 'text';
+          styleInput.className = 'studio-input';
+          styleInput.style.fontSize = '0.76rem';
+          styleInput.value = item.style;
+          card.appendChild(styleLabel);
+          card.appendChild(styleInput);
+
+          if (fileInfo) {
+            const audioEl = document.createElement('audio');
+            audioEl.className = 'mini-player';
+            audioEl.controls = true;
+            audioEl.src = fileInfo.url;
+            card.appendChild(audioEl);
+          }
+
+          const actions = document.createElement('div');
+          actions.className = 'card-actions';
+
+          const btnPlay = document.createElement('button');
+          btnPlay.type = 'button';
+          btnPlay.className = 'btn btn-dark';
+          btnPlay.textContent = fileInfo ? '▶️ Putar File' : '🔊 Tes Browser TTS';
+          btnPlay.onclick = () => {
+            PacuItiak.Audio.unlock();
+            if (fileInfo) {
+              PacuItiak.Audio.playShoutById(item.id, 'shouts');
+            } else {
+              PacuItiak.Audio.speakCommentary(item.ttsTextBrowser || item.displayText, getTtsOptions({ raw: true }));
+            }
+          };
+
+          const btnBrowser = document.createElement('button');
+          btnBrowser.type = 'button';
+          btnBrowser.className = 'btn btn-ghost';
+          btnBrowser.textContent = '🗣️ TTS';
+          btnBrowser.title = 'Dengar via Browser TTS';
+          btnBrowser.onclick = () => {
+            PacuItiak.Audio.unlock();
+            PacuItiak.Audio.speakCommentary(item.ttsTextBrowser || item.displayText, getTtsOptions({ raw: true }));
+          };
+
+          const btnGen = document.createElement('button');
+          btnGen.type = 'button';
+          btnGen.className = 'btn btn-secondary';
+          btnGen.textContent = '✨ Generate .WAV';
+          btnGen.onclick = () => {
+            generateOne('shouts', item.id, input.value.trim() || item.ttsTextGemini, item.voice, styleInput.value.trim() || item.style, btnGen);
+          };
+
+          const btnRec = document.createElement('button');
+          btnRec.type = 'button';
+          btnRec.className = 'btn btn-rec';
+          btnRec.textContent = '🎙️ Rekam Mic';
+          btnRec.onclick = () => toggleRecord('shouts', item.id, btnRec);
+
+          actions.appendChild(btnPlay);
+          if (fileInfo) actions.appendChild(btnBrowser);
+          actions.appendChild(btnGen);
+          actions.appendChild(btnRec);
+
+          if (fileInfo) {
+            const btnDel = document.createElement('button');
+            btnDel.type = 'button';
+            btnDel.className = 'btn btn-ghost';
+            btnDel.textContent = '🗑️';
+            btnDel.title = 'Hapus file';
+            btnDel.onclick = () => deleteAudioFile('shouts', item.id);
+            actions.appendChild(btnDel);
+          }
+
+          card.appendChild(actions);
+          grid.appendChild(card);
+        }
+      }
+
+      async function generateBatch(kind) {
+        const list = kind === 'samples'
+          ? PacuItiak.AudioCatalog.COMMENTATOR_SAMPLES
+          : PacuItiak.AudioCatalog.CROWD_SHOUTS;
+        const existingMap = kind === 'samples' ? (manifest.samples || {}) : (manifest.shouts || {});
+        if (manifest.ttsMode === 'browser-tts') {
+          alert('GEMINI_API_KEY atau OPENAI_API_KEY belum diisi di file .env!\n\nLangkah cepat:\n1. Isi GEMINI_API_KEY=... di .env\n2. Restart server (`npm start`)\n3. Klik lagi tombol Generate ini (atau jalankan `npm run generate-audio`).');
+          return;
+        }
+        el('batch-log').textContent = '';
+        logBatch(`🚀 Memulai generate file yang belum ada (${kind}) via ${manifest.ttsModel} (jeda 21s agar aman di Free Tier)...`);
+        let generatedCount = 0;
+        for (let i = 0; i < list.length; i += 1) {
+          const item = list[i];
+          if (existingMap[item.id]) {
+            logBatch(`[${i + 1}/${list.length}] ⏭️ SKIP ${item.id} (sudah ada)`);
+            continue;
+          }
+          if (generatedCount > 0 && manifest.ttsMode === 'gemini-tts') {
+            logBatch('⏳ Menunggu 21 detik (batas Free Tier 3 req/menit)...');
+            await new Promise((r) => setTimeout(r, 21000));
+          }
+          const text = kind === 'samples'
+            ? (item.ttsTextGemini || PacuItiak.AudioCatalog.normalizeMinangForTTS(item.text, 'gemini'))
+            : item.ttsTextGemini;
+          logBatch(`[${i + 1}/${list.length}] Memproses ${item.id}...`);
+          const ok = await generateOne(kind, item.id, text, item.voice, item.style, null);
+          if (!ok) break;
+          generatedCount += 1;
+        }
+        logBatch('🎉 Selesai! Silakan dengarkan hasil tiap kartu di bawah.');
+      }
+
+      function bindUI() {
+        el('rate-slider').addEventListener('input', (e) => {
+          el('rate-val').textContent = Number(e.target.value).toFixed(2);
+        });
+        el('pitch-slider').addEventListener('input', (e) => {
+          el('pitch-val').textContent = Number(e.target.value).toFixed(2);
+        });
+        el('custom-commentary-input').addEventListener('input', updateCustomPhoneticPreview);
+
+        el('btn-test-custom-phonetic').addEventListener('click', () => {
+          PacuItiak.Audio.unlock();
+          PacuItiak.Audio.speakCommentary(el('custom-commentary-input').value, getTtsOptions({ raw: false }));
+        });
+        el('btn-test-custom-raw').addEventListener('click', () => {
+          PacuItiak.Audio.unlock();
+          PacuItiak.Audio.speakCommentary(el('custom-commentary-input').value, getTtsOptions({ raw: true }));
+        });
+        el('btn-test-custom-ai').addEventListener('click', () => {
+          PacuItiak.Audio.unlock();
+          if (manifest.ttsMode === 'browser-tts') {
+            alert('Isi GEMINI_API_KEY di file .env lalu restart server untuk mencoba Gemini 3.8 Flash TTS!');
+            return;
+          }
+          PacuItiak.Audio.speakCommentary(el('custom-commentary-input').value, { forceBrowser: false });
+        });
+
+        el('btn-gen-all-shouts').addEventListener('click', () => generateBatch('shouts'));
+        el('btn-gen-all-samples').addEventListener('click', () => generateBatch('samples'));
+        el('btn-stop-all').addEventListener('click', () => {
+          PacuItiak.Audio.stopSpeaking();
+          PacuItiak.Audio.stopRaceBgm();
+        });
+        el('btn-refresh-manifest').addEventListener('click', reloadManifestAndRender);
+
+        // Kontrol Panel BGM (Upload, Trim Segmen & Auto-Ducking Test)
+        el('bgm-vol').addEventListener('input', (e) => {
+          el('bgm-vol-val').textContent = `${Math.round(Number(e.target.value) * 100)}%`;
+        });
+        el('bgm-duck-vol').addEventListener('input', (e) => {
+          el('bgm-duck-val').textContent = `${Math.round(Number(e.target.value) * 100)}%`;
+        });
+        el('btn-mark-start').addEventListener('click', () => {
+          const player = el('bgm-preview-player');
+          if (!player.classList.contains('hidden')) {
+            el('bgm-start-sec').value = player.currentTime.toFixed(1);
+          }
+        });
+        el('btn-mark-end').addEventListener('click', () => {
+          const player = el('bgm-preview-player');
+          if (!player.classList.contains('hidden')) {
+            el('bgm-end-sec').value = player.currentTime.toFixed(1);
+          }
+        });
+        el('btn-upload-bgm').addEventListener('click', () => {
+          const file = el('bgm-file-input').files?.[0];
+          if (!file) {
+            alert('Pilih dulu file musik (.mp3 / .wav / .ogg / .m4a) dari PC Anda!');
+            return;
+          }
+          const btn = el('btn-upload-bgm');
+          btn.disabled = true;
+          btn.textContent = '⏳ Mengunggah BGM...';
+          const reader = new FileReader();
+          reader.onloadend = async () => {
+            try {
+              const res = await fetch('/api/audio/bgm-upload', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  fileName: file.name,
+                  mimeType: file.type || 'audio/mpeg',
+                  dataBase64: reader.result
+                })
+              });
+              const data = await res.json();
+              if (!res.ok || !data.ok) throw new Error(data.error || 'Upload gagal');
+              logBatch(`🎵 BGM terpasang: public/audio/bgm/${data.bgm.file}`);
+              await reloadManifestAndRender();
+            } catch (err) {
+              alert('Gagal upload BGM (maks 20 MB, pastikan server berjalan di localhost:3000): ' + err.message);
+            } finally {
+              btn.disabled = false;
+              btn.textContent = '⬆️ Upload & Pasang BGM';
+            }
+          };
+          reader.readAsDataURL(file);
+        });
+        el('btn-save-bgm-cfg').addEventListener('click', async () => {
+          const cfg = readBgmFormConfig();
+          const res = await fetch('/api/audio/bgm-config', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(cfg)
+          });
+          const data = await res.json();
+          if (res.ok && data.ok) {
+            logBatch(`💾 Pengaturan BGM tersimpan (segmen ${cfg.startSec}s–${cfg.endSec || 'akhir'}s, vol ${Math.round(cfg.volume * 100)}%, duck ${Math.round(cfg.duckVolume * 100)}%).`);
+            await reloadManifestAndRender();
+          } else {
+            alert('Gagal menyimpan config BGM.');
+          }
+        });
+        el('btn-test-bgm-mix').addEventListener('click', async () => {
+          PacuItiak.Audio.unlock();
+          const cfg = readBgmFormConfig();
+          const ok = await PacuItiak.Audio.previewCustomBgm(cfg);
+          if (!ok) {
+            PacuItiak.Audio.startRaceBgm();
+          }
+          setTimeout(() => {
+            PacuItiak.Audio.enqueueClip('babayo_itiak_den', 'shouts', { priority: 2 });
+            PacuItiak.Audio.enqueueClip('leyak_itiak_ang', 'shouts', { priority: 2 });
+          }, 1200);
+        });
+        el('btn-stop-bgm').addEventListener('click', () => {
+          PacuItiak.Audio.stopRaceBgm();
+          PacuItiak.Audio.stopSpeaking();
+        });
+
+        el('filter-bar').querySelectorAll('.filter-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            el('filter-bar').querySelectorAll('.filter-btn').forEach((b) => b.classList.remove('active'));
+            btn.classList.add('active');
+            activeFilter = btn.dataset.filter;
+            renderShouts();
+          });
+        });
+
+        if (window.speechSynthesis) {
+          try {
+            window.speechSynthesis.addEventListener('voiceschanged', populateVoiceSelect);
+          } catch {}
+        }
+      }
+
+      window.addEventListener('DOMContentLoaded', async () => {
+        bindUI();
+        updateCustomPhoneticPreview();
+        populateVoiceSelect();
+        setTimeout(populateVoiceSelect, 400);
+        await reloadManifestAndRender();
+      });
+    })();
+  </script>
+</body>
+</html>
