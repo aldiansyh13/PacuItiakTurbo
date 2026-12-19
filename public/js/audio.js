@@ -472,7 +472,7 @@
 
   function startSynthBgm() {
     if (bgmTimer || muted) return;
-    ensureContext();
+    if (!ensureContext()) return;
     bgmTimer = setInterval(() => {
       if (muted) return;
       const mult = bgmDucked ? 0.45 : 1.0;
@@ -855,7 +855,12 @@
       if (muted || (token !== null && token !== voiceRunToken)) return false;
     }
     return new Promise((resolve) => {
-      const audio = new Audio(url);
+      const AudioCtor = global.Audio || (typeof Audio === 'function' ? Audio : null);
+      if (!AudioCtor) {
+        resolve(false);
+        return;
+      }
+      const audio = new AudioCtor(url);
       audio.volume = Math.max(0, Math.min(1, volume));
       if (slot === 'shout') activeShoutAudio = audio;
       else activeCommentaryAudio = audio;

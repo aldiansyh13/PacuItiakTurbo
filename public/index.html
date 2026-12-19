@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PACU ITIAK TURBO — Payakumbuh AI Racing</title>
+  <title>PACU ITIAK TURBO — Payakumbuh</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2318181b'/%3E%3Crect width='21' height='10' fill='%2318181b'/%3E%3Crect x='21' width='22' height='10' fill='%23dc2626'/%3E%3Crect x='43' width='21' height='10' fill='%23eab308'/%3E%3Ctext x='32' y='46' text-anchor='middle' font-size='32'%3E%F0%9F%A6%86%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="/style.css?v=20261219-8" />
 </head>
 <body>
   <div id="app-toast" class="app-toast" role="alert" aria-live="assertive" hidden></div>
@@ -19,76 +19,114 @@
 
   <!-- Header Global -->
   <header class="topbar">
-    <div class="brand">
+    <div id="btn-brand-home" class="brand" role="button" tabindex="0" title="Kembali ke Menu Utama">
       <div class="brand-emblem" aria-hidden="true">🦆</div>
       <div class="brand-text">
         <h1>PACU ITIAK TURBO</h1>
-        <p>Payakumbuh • Lembah Harau • AI-Driven Physics</p>
+        <p>Payakumbuh • Minangkabau</p>
       </div>
     </div>
 
     <div class="topbar-actions">
-      <span id="ai-mode-badge" class="badge badge-ai" title="Status mesin AI aktif">AI: Memeriksa...</span>
-      <button id="btn-open-encyclopedia" type="button" class="btn btn-ghost">📚 Ensiklopedia</button>
-      <button id="btn-open-leaderboard" type="button" class="btn btn-ghost">🏆 Top 5</button>
-      <button id="btn-open-json" type="button" class="btn btn-ghost">🔍 JSON AI</button>
-      <button id="btn-mute" type="button" class="btn btn-icon" aria-label="Suara Game" title="Aktif/Matikan Audio">🔊</button>
+      <button id="btn-topbar-home" type="button" class="btn btn-ghost btn-sm" hidden>🏠 Menu</button>
+      <button id="btn-open-leaderboard" type="button" class="btn btn-ghost btn-sm">🏆 Peringkat</button>
+      <button id="btn-open-encyclopedia" type="button" class="btn btn-ghost btn-sm">📚 Budaya</button>
+      <button id="btn-mute" type="button" class="btn btn-icon" aria-label="Suara Game" title="Suara Aktif — Klik untuk Mute">🔊</button>
     </div>
   </header>
 
   <main class="app-shell">
     <!-- ========================================================= -->
+    <!-- LAYAR 0: MENU UTAMA (#screen-home)                        -->
+    <!-- ========================================================= -->
+    <section id="screen-home" class="screen active" aria-label="Menu Utama Pacu Itiak Turbo">
+      <div class="home-shell">
+        <div class="home-hero-card">
+          <div id="home-main-view" class="home-view">
+            <div class="home-duck-stage" aria-hidden="true">
+              <img src="/images/game/itik-2.png" alt="Itiak Pacu Payakumbuh" class="home-duck-sprite" />
+            </div>
+            <span class="badge badge-gold">PAYAKUMBUH • LEMBAH HARAU</span>
+            <h2 class="home-title">PACU ITIAK TURBO</h2>
+            <p class="home-tagline">Racik pakan terbaik dan menangkan pacu itiak terbang!</p>
+
+            <div class="home-actions">
+              <button id="btn-home-enter" type="button" class="btn btn-primary btn-xl">🏁 Masuk Permainan</button>
+              <button id="btn-home-exit" type="button" class="btn btn-exit btn-lg">🚪 Keluar</button>
+            </div>
+
+            <div class="home-sub-actions">
+              <button id="btn-home-howto" type="button" class="btn btn-ghost btn-sm">📖 Cara Main</button>
+              <button id="btn-home-leaderboard" type="button" class="btn btn-ghost btn-sm">🏆 Peringkat</button>
+              <button id="btn-home-encyclopedia" type="button" class="btn btn-ghost btn-sm">📚 Budaya</button>
+            </div>
+          </div>
+
+          <div id="home-exit-confirm" class="home-exit-state" hidden>
+            <div class="home-exit-icon" aria-hidden="true">🚪</div>
+            <h3>Keluar dari Permainan?</h3>
+            <p class="muted">Kamu bisa kembali kapan saja.</p>
+            <div class="home-exit-actions">
+              <button id="btn-exit-confirm" type="button" class="btn btn-primary btn-lg">Ya, Keluar</button>
+              <button id="btn-exit-cancel" type="button" class="btn btn-ghost btn-lg">Batal</button>
+            </div>
+          </div>
+
+          <div id="home-exit-done" class="home-exit-state" hidden>
+            <div class="home-exit-icon" aria-hidden="true">👋</div>
+            <h3>Sampai Jumpa di Payakumbuh!</h3>
+            <p class="muted">Terima kasih sudah bermain. Kamu dapat menutup tab browser ini.</p>
+            <div class="home-exit-actions home-exit-single">
+              <button id="btn-exit-reenter" type="button" class="btn btn-gold btn-lg">↩️ Masuk Kembali</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
     <!-- LAYAR 1: PERSIAPAN & RACIK ITIAK (#screen-prep)           -->
     <!-- ========================================================= -->
-    <section id="screen-prep" class="screen active" aria-label="Layar Persiapan Racik Itiak">
+    <section id="screen-prep" class="screen" aria-label="Layar Persiapan Racik Itiak" hidden>
       <div class="prep-grid">
-        <!-- Kolom Kiri: Form Resep & Kontrol Suara -->
+        <!-- Kolom Kiri: Form Resep -->
         <div class="card card-prep-form">
           <div class="card-header">
-            <span class="eyebrow">Langkah 1 • Dapur Tuo Itiak</span>
-            <h2>Racik Pakan Itiak Pacu</h2>
-            <p class="muted">
-              Tulis atau ucapkan resep bebas khas Minang. AI akan mengubah resep Anda menjadi statistik fisika terbang, jurus Turbo, cuaca Lembah Harau, dan Rival Nemesis!
-            </p>
+            <h2>Racik Pakan Itiak</h2>
+            <p class="muted">Racik pakan untuk melatih itiak pacumu.</p>
           </div>
 
           <form id="prep-form" class="prep-form" autocomplete="off">
             <div class="form-row-2">
               <label class="field">
                 <span>Nama Pajoki</span>
-                <input id="input-player-name" type="text" maxlength="40" placeholder="Mis. Uda Mifta" value="Pajoki Kamu" />
+                <input id="input-player-name" type="text" maxlength="40" placeholder="Nama kamu" value="Pajoki Kamu" />
               </label>
               <label class="field">
-                <span>Nama Itiak (Opsional)</span>
-                <input id="input-duck-name" type="text" maxlength="48" placeholder="Kosongkan agar AI beri nama" />
+                <span>Nama Itiak</span>
+                <input id="input-duck-name" type="text" maxlength="48" placeholder="Otomatis dari AI" />
               </label>
             </div>
 
-            <label class="field">
-              <span>Resep Rahasia Pakan Itiak</span>
+            <div class="field">
+              <div class="field-head">
+                <label for="input-recipe">Resep Pakan</label>
+                <button id="btn-voice-recipe" type="button" class="btn-inline-mic" title="Ucapkan resep">🎤 Suara</button>
+              </div>
               <textarea
                 id="input-recipe"
                 rows="3"
                 maxlength="240"
-                placeholder="Contoh: Lado hijau Payakumbuh, jahe merah hangat, beras pulut, dan madu hutan Lembah Harau..."
+                placeholder="Contoh: Lado hijau, jahe merah, madu hutan..."
               >Lado hijau Payakumbuh, jahe merah hangat, dan madu hutan Lembah Harau</textarea>
-            </label>
-
-            <div class="preset-row" aria-label="Contoh resep cepat">
-              <span class="preset-label">Coba cepat:</span>
-              <button type="button" class="chip" data-recipe="Lado hijau Payakumbuh, jahe merah, kopi talua">🌶️ Lado Kilat</button>
-              <button type="button" class="chip" data-recipe="Daun kelor muda, serai wangi, embun pagi Lembah Harau">🍃 Sayap Ringan</button>
-              <button type="button" class="chip" data-recipe="Beras pulut hitam, jagung pipil, madu hutan, gula aren">🌾 Stamina Badak</button>
-              <button type="button" class="chip" data-recipe="Keripik sanjai balado, kunyit, temulawak, kelapa sangrai">🛡️ Tameng Tebing</button>
+              <span id="voice-recipe-status" class="voice-status-inline" role="status" aria-live="polite" hidden></span>
             </div>
 
-            <div class="voice-bar">
-              <button id="btn-voice-recipe" type="button" class="btn btn-secondary">
-                🎤 Bicara Resep
-              </button>
-              <span id="voice-recipe-status" class="voice-status" role="status" aria-live="polite">
-                Siap mendengarkan resep (Bahasa Indonesia)
-              </span>
+            <div class="preset-row" aria-label="Contoh resep cepat">
+              <button type="button" class="chip" data-recipe="Lado hijau Payakumbuh, jahe merah, kopi talua">🌶️ Lado Kilat</button>
+              <button type="button" class="chip" data-recipe="Daun kelor muda, serai wangi, embun pagi Lembah Harau">🍃 Sayap Ringan</button>
+              <button type="button" class="chip" data-recipe="Beras pulut hitam, jagung pipil, madu hutan, gula aren">🌾 Stamina</button>
+              <button type="button" class="chip" data-recipe="Keripik sanjai balado, kunyit, temulawak, kelapa sangrai">🛡️ Tameng</button>
             </div>
 
             <div id="prep-recipe-alert" class="recipe-alert" role="alert" aria-live="assertive" hidden>
@@ -97,97 +135,60 @@
             </div>
 
             <div class="form-actions">
-              <button id="btn-racik" type="submit" class="btn btn-gold btn-lg">
-                ✨ Racik Itiak dengan AI
+              <button id="btn-racik" type="submit" class="btn btn-gold btn-lg btn-block">
+                ✨ Racik Itiak
               </button>
               <span id="prep-status" class="status-text" role="status" aria-live="polite"></span>
             </div>
           </form>
         </div>
 
-        <!-- Kolom Kanan: Profil Itiak Hasil AI + Preview Fisika -->
+        <!-- Kolom Kanan: Profil Itiak -->
         <div class="card card-prep-preview">
           <div class="duck-hero">
             <div class="duck-swatch" id="prep-duck-swatch" aria-hidden="true">🦆</div>
             <div class="duck-identity">
-              <div class="duck-name-row">
-                <h3 id="prep-duck-name">Si Kumbang Harau</h3>
-                <span id="prep-source-badge" class="badge badge-subtle">Siap Racik</span>
-              </div>
+              <h3 id="prep-duck-name">Si Kumbang Harau</h3>
               <p id="prep-duck-title" class="duck-title">Sang Penembus Angin Lembah</p>
-              <p id="prep-duck-accessory" class="duck-accessory">Aksesori: Syal Marawa Tiga Warna</p>
             </div>
           </div>
 
-          <!-- 4 Statistik Inti + Preview Fisika -->
-          <div class="stats-panel">
+          <!-- 3 Statistik Utama -->
+          <div class="stats-panel stats-clean">
             <div class="stat-item">
               <div class="stat-head">
-                <span>🚀 Launch Power</span>
+                <span>🚀 Lemparan</span>
                 <strong id="stat-val-launch">7 / 10</strong>
               </div>
               <div class="meter"><div id="stat-bar-launch" class="meter-fill fill-red" style="width: 70%"></div></div>
             </div>
             <div class="stat-item">
               <div class="stat-head">
-                <span>🪽 Wing Agility</span>
+                <span>🪽 Kelincahan</span>
                 <strong id="stat-val-agility">6 / 10</strong>
               </div>
               <div class="meter"><div id="stat-bar-agility" class="meter-fill fill-sky" style="width: 60%"></div></div>
             </div>
             <div class="stat-item">
               <div class="stat-head">
-                <span>🌾 Stamina (<span id="stat-max-flaps">8</span> Kepak)</span>
+                <span>🌾 Stamina <span class="stat-sub">(<span id="stat-max-flaps">8</span> kepak)</span></span>
                 <strong id="stat-val-stamina">6 / 10</strong>
               </div>
               <div class="meter"><div id="stat-bar-stamina" class="meter-fill fill-gold" style="width: 60%"></div></div>
             </div>
-            <div class="stat-item">
-              <div class="stat-head">
-                <span>🌬️ Wind Resist</span>
-                <strong id="stat-val-wind">6 / 10</strong>
-              </div>
-              <div class="meter"><div id="stat-bar-wind" class="meter-fill fill-emerald" style="width: 60%"></div></div>
-            </div>
           </div>
 
-          <div class="physics-pills" id="prep-physics-summary">
-            <span class="pill">Kapasitas Kepak: <strong id="phys-max-flaps">8</strong></span>
-            <span class="pill">Laju Dasar: <strong id="phys-base-speed">30.7 m/s</strong></span>
-            <span class="pill">Durasi Turbo: <strong id="phys-turbo-dur">2.5 dtk</strong></span>
-            <span class="pill">Stabil Angin: <strong id="phys-wind-stab">58%</strong></span>
-          </div>
-
-          <!-- Skill Turbo & Cuaca Harau -->
-          <div class="info-split">
-            <div class="mini-box">
-              <span class="mini-label">⚡ Jurus Turbo (<span id="prep-turbo-effect">SPEED</span>)</span>
-              <strong id="prep-turbo-name">Kilek Lado Payakumbuh</strong>
-              <p id="prep-turbo-desc">Melejitkan kecepatan terbang seketika di atas pematang sawah.</p>
-            </div>
-            <div class="mini-box">
-              <span class="mini-label">🌤️ Cuaca Lembah Harau</span>
-              <strong id="prep-weather-label">Cerah Pagi Lembah Harau</strong>
-              <p id="prep-weather-desc">Langit biru jernih dengan angin tipis yang ramah untuk sprint lurus.</p>
-            </div>
-          </div>
-
-          <!-- Kutipan Tuo Itiak & Rival Nemesis -->
-          <blockquote id="prep-coach-quote" class="coach-quote">
-            “Onde mande! Racikan lado hijau ko sabana padu, siap tabang tinggi di Payakumbuh!”
-          </blockquote>
-
-          <div class="rival-strip">
+          <!-- Jurus Turbo -->
+          <div class="turbo-strip">
             <div>
-              <span class="mini-label">🔥 Rival Nemesis AI</span>
-              <strong id="prep-rival-name">Si Putiang Beliung</strong>
-              <span id="prep-rival-title" class="muted-inline">• Juara Bertahan Balai Panjang</span>
+              <span class="mini-label">⚡ Jurus Turbo</span>
+              <strong id="prep-turbo-name">Kilek Lado Payakumbuh</strong>
             </div>
-            <p id="prep-rival-taunt" class="rival-taunt">“Lai talok malawan itiak juara Payakumbuh, sanak?”</p>
+            <span id="prep-turbo-effect" class="badge badge-gold">SPEED</span>
           </div>
 
           <button id="btn-start-race" type="button" class="btn btn-primary btn-xl">
-            🏁 MULAI BALAPAN DI PAYAKUMBUH!
+            🏁 MULAI BALAPAN
           </button>
         </div>
       </div>
@@ -206,13 +207,12 @@
           </div>
           <div class="hud-duck-meta">
             <strong id="hud-duck-name">Si Kumbang Harau</strong>
-            <span id="hud-weather" class="hud-sub">🌤️ Cerah Pagi Lembah Harau</span>
           </div>
         </div>
 
         <div class="hud-progress-wrap">
           <div class="hud-progress-head">
-            <span id="hud-distance">0 / 800 m</span>
+            <span id="hud-distance">0 / 1000 m</span>
             <span id="hud-timer">00.00 dtk</span>
           </div>
           <div class="progress-track">
@@ -222,10 +222,10 @@
 
         <div class="hud-cluster hud-cluster-right">
           <button id="btn-voice-turbo" type="button" class="btn btn-secondary btn-sm" title="Aktifkan mic untuk teriak TURBO">
-            🎤 Mic TURBO: OFF
+            🎤 Mic
           </button>
           <button id="btn-race-restart" type="button" class="btn btn-ghost btn-sm" title="Ulangi ronde ini">🔄 Ulang</button>
-          <button id="btn-race-back" type="button" class="btn btn-ghost btn-sm" title="Kembali ke persiapan">← Persiapan</button>
+          <button id="btn-race-back" type="button" class="btn btn-ghost btn-sm" title="Kembali ke persiapan">← Menu</button>
         </div>
       </div>
 
@@ -236,7 +236,7 @@
         <canvas id="race-canvas" width="1280" height="720" aria-label="Arena Pacu Itiak Payakumbuh"></canvas>
         <div id="crowd-shout-pill" class="crowd-shout-pill" role="status" aria-live="polite" hidden></div>
         <div id="hud-phase-banner" class="phase-banner" role="status" aria-live="polite">
-          Tekan SPASI / Tap KEPAK di zona emas untuk LEMPAR ITIAK!
+          Tekan SPASI di zona emas untuk lempar!
         </div>
       </div>
 
@@ -245,7 +245,7 @@
         <div class="hud-gauges">
           <div class="gauge-card">
             <div class="gauge-head">
-              <span>🪽 Kepakan (Stamina)</span>
+              <span>🪽 Stamina</span>
               <strong id="hud-flaps">8 / 8</strong>
             </div>
             <div class="meter meter-lg">
@@ -255,78 +255,67 @@
 
           <div class="gauge-card">
             <div class="gauge-head">
-              <span id="hud-turbo-label">⚡ Turbo (SPEED)</span>
+              <span id="hud-turbo-label">⚡ Turbo</span>
               <strong id="hud-turbo-charge">100%</strong>
             </div>
             <div class="meter meter-lg">
               <div id="hud-turbo-fill" class="meter-fill fill-red" style="width: 100%"></div>
             </div>
           </div>
-
-          <div class="gauge-mini-stats">
-            <div><span>Ketinggian</span><strong id="hud-altitude">42 m</strong></div>
-            <div><span>Kecepatan</span><strong id="hud-speed">0.0 m/s</strong></div>
-          </div>
         </div>
 
         <div id="mobile-controls" class="touch-controls" aria-label="Kontrol Balapan Sentuh">
           <button id="btn-touch-flap" type="button" class="btn-touch btn-touch-flap">
             <span class="touch-title" id="btn-touch-flap-label">LEMPAR / KEPAK</span>
-            <span class="touch-hint">SPASI / Tap Layar</span>
+            <span class="touch-hint">SPASI</span>
           </button>
           <button id="btn-touch-turbo" type="button" class="btn-touch btn-touch-turbo ready">
             <span class="touch-title">⚡ TURBO</span>
-            <span class="touch-hint">Tombol E / Teriak TURBO</span>
+            <span class="touch-hint">Tombol E</span>
           </button>
         </div>
       </div>
     </section>
 
     <!-- ========================================================= -->
-    <!-- LAYAR 3: PODIUM & KOMENTATOR AI (#screen-podium)          -->
+    <!-- LAYAR 3: PODIUM HASIL BALAPAN (#screen-podium)            -->
     <!-- ========================================================= -->
     <section id="screen-podium" class="screen" aria-label="Layar Podium Hasil Balapan" hidden>
       <div class="podium-layout">
         <div class="card card-podium-hero">
-          <span id="podium-badge" class="badge badge-gold">🏆 JUARA #1</span>
-          <h2 id="podium-title">Rajo Langik Payakumbuh</h2>
-          <p id="podium-subtitle" class="muted">Si Kumbang Harau menyelesaikan lintasan 800m di Lembah Harau.</p>
+          <div class="podium-hero-top">
+            <div id="podium-duck-swatch" class="podium-duck-avatar" aria-hidden="true">🦆</div>
+            <span id="podium-badge" class="badge badge-gold">🏆 JUARA #1</span>
+            <h2 id="podium-title">Si Kumbang Harau Juara #1!</h2>
+            <p id="podium-subtitle" class="muted">1000 m dalam 00.00 detik</p>
+          </div>
 
           <div class="telemetry-grid">
             <div class="tele-box"><span>Peringkat</span><strong id="podium-rank">#1</strong></div>
             <div class="tele-box"><span>Waktu</span><strong id="podium-time">00.00 dtk</strong></div>
-            <div class="tele-box"><span>Jarak</span><strong id="podium-distance">800 m</strong></div>
-            <div class="tele-box"><span>Kepakan</span><strong id="podium-flaps">0</strong></div>
-            <div class="tele-box"><span>Padi Emas</span><strong id="podium-padi">0</strong></div>
-            <div class="tele-box"><span>Stun Rintangan</span><strong id="podium-stuns">0</strong></div>
+            <div class="tele-box"><span>Jarak</span><strong id="podium-distance">1000 m</strong></div>
           </div>
 
           <div class="commentator-card">
-            <div class="commentator-head">
-              <strong>🎙️ Komentator Arena Payakumbuh</strong>
-              <span id="podium-ai-source" class="badge badge-subtle">Memuat komentar...</span>
-            </div>
-            <p id="podium-commentary" class="commentary-text">Sedang merangkai ulasan balapan...</p>
-            <p id="podium-tip" class="tuo-tip"></p>
-            <ul id="podium-highlights" class="highlight-list"></ul>
+            <span class="mini-label">🎙️ Komentator</span>
+            <p id="podium-commentary" class="commentary-text">Menyiapkan komentar...</p>
           </div>
 
           <div class="podium-actions">
             <button id="btn-rematch" type="button" class="btn btn-primary btn-lg">🔄 Balap Lagi</button>
-            <button id="btn-reprep" type="button" class="btn btn-gold btn-lg">🧪 Racik Resep Baru</button>
-            <button id="btn-podium-json" type="button" class="btn btn-secondary">🔍 Lihat JSON AI</button>
+            <button id="btn-reprep" type="button" class="btn btn-gold btn-lg">🧪 Racik Baru</button>
           </div>
         </div>
 
         <div class="podium-side">
           <div class="card">
-            <h3>📊 Klasemen Ronde Ini</h3>
+            <h3>Klasemen Ronde</h3>
             <ol id="podium-standings" class="standings-list"></ol>
           </div>
           <div class="card">
             <div class="card-row-head">
-              <h3>🏆 Top 5 Rekor Tercepat</h3>
-              <span id="podium-record-badge" class="badge badge-subtle"></span>
+              <h3>🏆 Top 5 Tercepat</h3>
+              <span id="podium-record-badge" class="badge badge-gold" hidden></span>
             </div>
             <ol id="podium-leaderboard" class="leaderboard-list"></ol>
           </div>
@@ -339,39 +328,49 @@
   <!-- MODAL INTERAKTIF (Backdrop + 3 Modal)                     -->
   <!-- ========================================================= -->
   <div id="modal-backdrop" class="modal-backdrop" hidden>
-    <!-- Modal 1: Inspektor JSON AI -->
-    <div id="modal-json" class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="modal-json-title" hidden>
+    <!-- Modal 0: Cara Bermain -->
+    <div id="modal-howto" class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-howto-title" hidden>
       <div class="modal-header">
         <div>
-          <h3 id="modal-json-title">🔍 Inspektor JSON AI (AI-Driven Physics)</h3>
-          <p class="modal-sub">Bukti transparan bagaimana resep pemain diubah AI menjadi parameter fisika balapan.</p>
+          <h3 id="modal-howto-title">📖 Cara Bermain</h3>
+          <p class="modal-sub">3 langkah cepat menaklukkan arena Pacu Itiak.</p>
         </div>
         <button type="button" class="btn btn-icon modal-close" data-close-modal aria-label="Tutup">✕</button>
       </div>
       <div class="modal-body">
-        <div class="json-toolbar">
-          <div class="json-tabs">
-            <button type="button" class="chip active" data-json-tab="racik">🧪 Racik Itiak</button>
-            <button type="button" class="chip" data-json-tab="physics">⚙️ Fisika Terhitung</button>
-            <button type="button" class="chip" data-json-tab="komentator">🎙️ Komentator</button>
-            <button type="button" class="chip" data-json-tab="config">🛰️ Config API</button>
+        <div class="howto-steps">
+          <div class="howto-step">
+            <span class="howto-num">1</span>
+            <div>
+              <strong>Racik Pakan</strong>
+              <p>Masukkan resep makanan bergizi agar itiak kuat (hindari bahan ngasal/bukan makanan).</p>
+            </div>
           </div>
-          <div class="json-actions">
-            <span id="json-copy-status" class="muted-inline" role="status" aria-live="polite"></span>
-            <button id="btn-copy-json" type="button" class="btn btn-secondary btn-sm">📋 Salin JSON</button>
+          <div class="howto-step">
+            <span class="howto-num">2</span>
+            <div>
+              <strong>Lempar &amp; Kepak (SPASI / Tap)</strong>
+              <p>Tekan di zona emas untuk lemparan sempurna, lalu kepak untuk menjaga ketinggian.</p>
+            </div>
+          </div>
+          <div class="howto-step">
+            <span class="howto-num">3</span>
+            <div>
+              <strong>Jurus Turbo (E / Tap Turbo)</strong>
+              <p>Kumpulkan Cabai &amp; Padi Emas, hindari layangan &amp; orang-orangan sawah.</p>
+            </div>
           </div>
         </div>
-        <div id="json-meta-summary" class="json-meta-strip"></div>
-        <pre id="json-inspector-output" class="json-code">{}</pre>
+        <button id="btn-howto-play" type="button" class="btn btn-primary btn-block btn-lg">🏁 Mengerti, Masuk Permainan</button>
       </div>
     </div>
 
-    <!-- Modal 2: Top 5 Papan Skor -->
+    <!-- Modal 1: Top 5 Papan Skor -->
     <div id="modal-leaderboard" class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-lb-title" hidden>
       <div class="modal-header">
         <div>
-          <h3 id="modal-lb-title">🏆 Top 5 Papan Skor Payakumbuh</h3>
-          <p class="modal-sub">Rekor waktu tercepat melewati garis finish Marawa (800m).</p>
+          <h3 id="modal-lb-title">🏆 Top 5 Papan Skor</h3>
+          <p class="modal-sub">Rekor waktu tercepat lintasan 1000m.</p>
         </div>
         <button type="button" class="btn btn-icon modal-close" data-close-modal aria-label="Tutup">✕</button>
       </div>
@@ -384,12 +383,12 @@
       </div>
     </div>
 
-    <!-- Modal 3: Ensiklopedia Mini 1-per-1 (+ Tambah Info Upload / Drag-Drop / URL) -->
+    <!-- Modal 2: Ensiklopedia Mini 1-per-1 (+ Tambah Info Upload / Drag-Drop / URL) -->
     <div id="modal-encyclopedia" class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="modal-enc-title" hidden>
       <div class="modal-header">
         <div>
-          <h3 id="modal-enc-title">📚 Ensiklopedia Mini Budaya Minangkabau</h3>
-          <p class="modal-sub">Jelajahi 1-per-1 warisan Pacu Itiak Payakumbuh & tambahkan foto/info kolaborasi tim.</p>
+          <h3 id="modal-enc-title">📚 Ensiklopedia Budaya Minangkabau</h3>
+          <p class="modal-sub">Warisan Pacu Itiak Payakumbuh.</p>
         </div>
         <button type="button" class="btn btn-icon modal-close" data-close-modal aria-label="Tutup">✕</button>
       </div>
@@ -488,11 +487,11 @@
   </div>
 
   <!-- Urutan Skrip Wajib: AudioCatalog -> Audio -> Renderer -> Game -> AIClient -> Main -->
-  <script src="/js/audio-catalog.js?v=20261219-6"></script>
-  <script src="/js/audio.js?v=20261219-6"></script>
-  <script src="/js/renderer.js?v=20261219-6"></script>
-  <script src="/js/game.js?v=20261219-6"></script>
-  <script src="/js/ai-client.js?v=20261219-6"></script>
-  <script src="/js/main.js?v=20261219-6"></script>
+  <script src="/js/audio-catalog.js?v=20261219-8"></script>
+  <script src="/js/audio.js?v=20261219-8"></script>
+  <script src="/js/renderer.js?v=20261219-8"></script>
+  <script src="/js/game.js?v=20261219-8"></script>
+  <script src="/js/ai-client.js?v=20261219-8"></script>
+  <script src="/js/main.js?v=20261219-8"></script>
 </body>
 </html>

@@ -128,11 +128,26 @@
     const $ = (id) => doc.getElementById(id);
 
     const els = {
+      btnBrandHome: $('btn-brand-home'),
+      btnTopbarHome: $('btn-topbar-home'),
       aiModeBadge: $('ai-mode-badge'),
       btnOpenEncyclopedia: $('btn-open-encyclopedia'),
       btnOpenLeaderboard: $('btn-open-leaderboard'),
       btnOpenJson: $('btn-open-json'),
       btnMute: $('btn-mute'),
+
+      screenHome: $('screen-home'),
+      homeMainView: $('home-main-view'),
+      homeExitConfirm: $('home-exit-confirm'),
+      homeExitDone: $('home-exit-done'),
+      btnHomeEnter: $('btn-home-enter'),
+      btnHomeExit: $('btn-home-exit'),
+      btnHomeHowto: $('btn-home-howto'),
+      btnHomeLeaderboard: $('btn-home-leaderboard'),
+      btnHomeEncyclopedia: $('btn-home-encyclopedia'),
+      btnExitConfirm: $('btn-exit-confirm'),
+      btnExitCancel: $('btn-exit-cancel'),
+      btnExitReenter: $('btn-exit-reenter'),
 
       screenPrep: $('screen-prep'),
       screenRace: $('screen-race'),
@@ -206,6 +221,7 @@
       btnTouchTurbo: $('btn-touch-turbo'),
 
       podiumBadge: $('podium-badge'),
+      podiumDuckSwatch: $('podium-duck-swatch'),
       podiumTitle: $('podium-title'),
       podiumSubtitle: $('podium-subtitle'),
       podiumRank: $('podium-rank'),
@@ -226,6 +242,8 @@
       btnPodiumJson: $('btn-podium-json'),
 
       modalBackdrop: $('modal-backdrop'),
+      modalHowto: $('modal-howto'),
+      btnHowtoPlay: $('btn-howto-play'),
       modalJson: $('modal-json'),
       modalLeaderboard: $('modal-leaderboard'),
       modalEncyclopedia: $('modal-encyclopedia'),
@@ -296,7 +314,8 @@
     }
 
     const state = {
-      activeScreen: 'prep',
+      activeScreen: 'home',
+      homeView: 'main',
       activeModal: null,
       activeJsonTab: 'racik',
       encIndex: 0,
@@ -432,8 +451,18 @@
       }
     }
 
+    function setHomeView(mode = 'main') {
+      const valid = mode === 'confirm' || mode === 'done' ? mode : 'main';
+      state.homeView = valid;
+      if (els.homeMainView) els.homeMainView.hidden = valid !== 'main';
+      if (els.homeExitConfirm) els.homeExitConfirm.hidden = valid !== 'confirm';
+      if (els.homeExitDone) els.homeExitDone.hidden = valid !== 'done';
+      return valid;
+    }
+
     function showScreen(screenName) {
       const map = {
+        home: els.screenHome,
         prep: els.screenPrep,
         race: els.screenRace,
         podium: els.screenPodium,
@@ -450,12 +479,18 @@
           state.engine.stop();
         }
         playAudioSafe('stopRaceBgm');
-        if (screenName === 'prep') {
+        if (screenName === 'prep' || screenName === 'home') {
           playAudioSafe('clearVoiceQueue', true);
         }
       }
       if (screenName !== 'prep') {
         stopRecipeVoice();
+      }
+      if (screenName === 'home') {
+        setHomeView('main');
+      }
+      if (els.btnTopbarHome) {
+        els.btnTopbarHome.hidden = screenName === 'home';
       }
 
       Object.entries(map).forEach(([key, node]) => {
@@ -469,6 +504,65 @@
       return true;
     }
 
+    function enterGameFromHome() {
+      ensureAudioUnlocked();
+      playAudioSafe('playQuack');
+      closeAllModals();
+      return showScreen('prep');
+    }
+
+    function confirmExitGame() {
+      closeAllModals();
+      if (state.engine) {
+        state.engine.stop();
+      }
+      playAudioSafe('stopRaceBgm');
+      playAudioSafe('clearVoiceQueue', true);
+      setHomeView('done');
+      if (scope && typeof scope.close === 'function') {
+        try {
+          scope.close();
+        } catch {
+          // Browsers often block closing non-script-opened tabs; farewell view stays visible
+        }
+      }
+      return true;
+    }
+
+    function renderDuckAvatar(containerEl, profile) {
+      if (!containerEl || !profile) return;
+      const stats = profile.stats || { launchPower: 6, wingAgility: 6, stamina: 6, windResist: 6 };
+      const turbo = profile.turboSkill || { name: 'Turbo Marawa', effect: 'speed' };
+      const app = profile.appearance || { primaryColor: '#1f2937', accentColor: '#eab308' };
+      containerEl.style.background = app.primaryColor || '#1f2937';
+      containerEl.style.borderColor = app.accentColor || '#eab308';
+      if (
+        PacuItiak.Renderer &&
+        PacuItiak.Renderer.SPRITE_MANIFEST &&
+        typeof PacuItiak.Renderer.resolvePlayerDuckSpriteKey === 'function'
+      ) {
+        const spriteKey = PacuItiak.Renderer.resolvePlayerDuckSpriteKey({
+          primaryColor: app.primaryColor,
+          turboEffect: turbo.effect,
+          stats,
+        });
+        const spriteSrc = PacuItiak.Renderer.SPRITE_MANIFEST[spriteKey];
+        if (spriteSrc) {
+          containerEl.innerHTML = '';
+          const imgEl = doc.createElement('img');
+          imgEl.className = 'duck-swatch-img';
+          imgEl.src = spriteSrc;
+          imgEl.alt = profile.duckName || 'Itiak Pacu';
+          imgEl.onerror = () => {
+            containerEl.textContent = '🦆';
+          };
+          containerEl.appendChild(imgEl);
+          return;
+        }
+      }
+      containerEl.textContent = '🦆';
+    }
+
     function renderProfilePreview(profile) {
       if (!profile) return;
       state.currentProfile = profile;
@@ -478,35 +572,7 @@
       const app = profile.appearance || { primaryColor: '#1f2937', accentColor: '#eab308', accessory: 'Syal Marawa' };
       const rival = profile.rival || { name: 'Si Putiang Beliung', title: 'Rival Payakumbuh', taunt: '' };
 
-      if (els.prepDuckSwatch) {
-        els.prepDuckSwatch.style.background = app.primaryColor || '#1f2937';
-        els.prepDuckSwatch.style.borderColor = app.accentColor || '#eab308';
-        if (
-          PacuItiak.Renderer &&
-          PacuItiak.Renderer.SPRITE_MANIFEST &&
-          typeof PacuItiak.Renderer.resolvePlayerDuckSpriteKey === 'function'
-        ) {
-          const spriteKey = PacuItiak.Renderer.resolvePlayerDuckSpriteKey({
-            primaryColor: app.primaryColor,
-            turboEffect: turbo.effect,
-            stats,
-          });
-          const spriteSrc = PacuItiak.Renderer.SPRITE_MANIFEST[spriteKey];
-          if (spriteSrc) {
-            els.prepDuckSwatch.innerHTML = '';
-            const imgEl = doc.createElement('img');
-            imgEl.className = 'duck-swatch-img';
-            imgEl.src = spriteSrc;
-            imgEl.alt = profile.duckName || 'Itiak Pacu';
-            imgEl.onerror = () => {
-              els.prepDuckSwatch.textContent = '🦆';
-            };
-            els.prepDuckSwatch.appendChild(imgEl);
-          } else {
-            els.prepDuckSwatch.textContent = '🦆';
-          }
-        }
-      }
+      renderDuckAvatar(els.prepDuckSwatch, profile);
 
       setText(els.prepDuckName, profile.duckName || 'Si Kumbang Harau');
       setText(els.prepDuckTitle, profile.title || 'Sang Penembus Angin Lembah');
@@ -579,40 +645,37 @@
       state.isRaciking = true;
       if (els.btnRacik) {
         els.btnRacik.disabled = true;
-        els.btnRacik.textContent = '⏳ Tuo Itiak meracik...';
+        els.btnRacik.textContent = '⏳ Meracik...';
       }
-      setText(els.prepStatus, 'Menghitung fisika & Rival AI...');
+      setText(els.prepStatus, 'Menyiapkan itiak...');
 
       try {
         const res = await aiClient.racikItiak({ recipe, duckName, playerName });
         res.playerName = playerName || 'Pajoki Kamu';
         renderProfilePreview(res);
-        playAudioSafe('playPadi');
-        const latency = res.meta && Number.isFinite(res.meta.latencyMs) ? ` (${res.meta.latencyMs}ms)` : '';
         const statTotal = res.meta && Number.isFinite(res.meta.statTotal) ? res.meta.statTotal : null;
         const isBadRecipe = res.recipeQuality === 'invalid' || (statTotal !== null && statTotal <= 10);
         setText(
           els.prepStatus,
           isBadRecipe
             ? `⚠️ Racikan ngasal / bukan makanan! Stat itik sangat buruk (${statTotal ?? '?'}/27).`
-            : res.fallback
-              ? `Fallback local-ai aktif${latency}`
-              : `Racikan siap dari ${res.source}${latency}!`
+            : '✅ Racikan siap!'
         );
         if (isBadRecipe) {
           const toastMsg =
             (typeof res.recipeWarning === 'string' && res.recipeWarning.trim()) ||
             `⚠️ Racikan "${recipe || '(kosong)'}" ngasal / bukan makanan itik! Statistik itik jatuh ke ${statTotal ?? '?'}/27.`;
           showToast(toastMsg, 'danger', 5500);
-          if (audio && typeof audio.playEmptyStamina === 'function') audio.playEmptyStamina();
+          playAudioSafe('playEmptyStamina');
         } else {
           hideToast();
+          playAudioSafe('playPadi');
         }
       } finally {
         state.isRaciking = false;
         if (els.btnRacik) {
           els.btnRacik.disabled = false;
-          els.btnRacik.textContent = '✨ Racik Itiak dengan AI';
+          els.btnRacik.textContent = '✨ Racik Itiak';
         }
       }
     }
@@ -634,8 +697,7 @@
       if (els.hudFlapsFill) els.hudFlapsFill.style.width = `${Math.min(100, (flapsRem / maxFlaps) * 100)}%`;
 
       const turboCharge = Math.min(100, Math.max(0, Math.round(snapshot.turboCharge || 0)));
-      const turboEffect = String(snapshot.turboEffect || 'speed').toUpperCase();
-      setText(els.hudTurboLabel, `⚡ Turbo (${turboEffect})`);
+      setText(els.hudTurboLabel, '⚡ Turbo');
       setText(
         els.hudTurboCharge,
         snapshot.turboActive ? `AKTIF ${(snapshot.turboTimer || 0).toFixed(1)}s` : `${turboCharge}%`
@@ -660,10 +722,10 @@
             const finCount = snapshot.rivalsFinishedCount || 0;
             els.hudPhaseBanner.textContent =
               finCount > 0
-                ? `🚨 LAPEH! ${finCount}/3 lawan sudah finis — cepat tekan SPASI / Tap LEMPAR!`
-                : '🚨 LAPEH! Itiak lawan sudah terbang duluan! Tekan SPASI / Tap LEMPAR sekarang!';
+                ? '🚨 Lawan sudah finis — tekan SPASI!'
+                : '🚨 LAPEH! Tekan SPASI sekarang!';
           } else {
-            els.hudPhaseBanner.textContent = 'Aba-aba 1-2-3 LAPEH! Tekan SPASI / Tap LEMPAR di zona emas!';
+            els.hudPhaseBanner.textContent = 'Tekan SPASI di zona emas untuk lempar!';
           }
           const nowTs = Date.now();
           if (nowTs - state.lastLaunchTickTs >= 240) {
@@ -671,23 +733,23 @@
             playAudioSafe('playLaunchTick', snapshot.launchMeter);
           }
         } else if (snapshot.phase === 'throwing') {
-          els.hudPhaseBanner.textContent = `Lemparan ${String(snapshot.launchQuality || 'good').toUpperCase()}! Itiak meluncur...`;
+          els.hudPhaseBanner.textContent = 'Itiak meluncur!';
         } else if (snapshot.phase === 'racing') {
           if (snapshot.stunTimer > 0) {
-            els.hudPhaseBanner.textContent = `💥 STUN ${snapshot.stunTimer.toFixed(1)} dtk! Hindari rintangan!`;
+            els.hudPhaseBanner.textContent = `💥 STUN ${snapshot.stunTimer.toFixed(1)} dtk!`;
           } else if (snapshot.turboActive) {
-            els.hudPhaseBanner.textContent = `⚡ TURBO ${turboEffect} AKTIF! Melesat menuju garis Marawa!`;
+            els.hudPhaseBanner.textContent = '⚡ TURBO AKTIF!';
           } else if (turboReady) {
-            els.hudPhaseBanner.textContent = '⚡ TURBO SIAP! Tekan E, tap TURBO, atau teriak "TURBO"!';
+            els.hudPhaseBanner.textContent = '⚡ TURBO SIAP — Tekan E!';
           } else if (flapsRem <= 1) {
-            els.hudPhaseBanner.textContent = '⚠️ Stamina tipis! Kejar Padi Emas atau Updraft!';
+            els.hudPhaseBanner.textContent = '⚠️ Stamina tipis — ambil Padi Emas!';
           } else {
-            els.hudPhaseBanner.textContent = 'SPASI / Tap KEPAK untuk terbang • E / Tap TURBO saat penuh';
+            els.hudPhaseBanner.textContent = 'SPASI: Kepak • E: Turbo';
           }
         } else if (snapshot.phase === 'finished') {
-          els.hudPhaseBanner.textContent = `🏁 FINIS #${snapshot.rank}! Menuju Podium...`;
+          els.hudPhaseBanner.textContent = `🏁 Finis #${snapshot.rank}!`;
         } else if (snapshot.phase === 'eliminated') {
-          els.hudPhaseBanner.textContent = '💥 TERELIMINASI! Menuju Podium...';
+          els.hudPhaseBanner.textContent = '💥 Tereliminasi!';
         }
       }
     }
@@ -885,8 +947,13 @@
       const { eliminated, rank, timeSeconds, distance, raceDistance } = telemetry;
       const timeText = timeSeconds.toFixed(2);
 
+      renderDuckAvatar(
+        els.podiumDuckSwatch,
+        state.currentProfile ? { ...state.currentProfile, duckName: telemetry.duckName } : telemetry
+      );
+
       const badgeText = telemetry.leftAtStart
-        ? '⏱️ TERTINGGAL DI START'
+        ? '⏱️ TERTINGGAL'
         : eliminated
           ? '💥 TERELIMINASI'
           : rank === 1
@@ -896,6 +963,15 @@
               : `🦆 FINIS #${rank}`;
 
       setText(els.podiumBadge, badgeText);
+      if (els.podiumBadge) {
+        const isWinner = !eliminated && !telemetry.leftAtStart && rank === 1;
+        const isPodium = !eliminated && !telemetry.leftAtStart && rank > 1;
+        const isDanger = eliminated || telemetry.leftAtStart;
+        els.podiumBadge.classList.toggle('badge-gold', isWinner);
+        els.podiumBadge.classList.toggle('badge-podium', isPodium);
+        els.podiumBadge.classList.toggle('badge-danger', isDanger);
+      }
+
       setText(
         els.podiumTitle,
         telemetry.leftAtStart
@@ -909,10 +985,10 @@
       setText(
         els.podiumSubtitle,
         telemetry.leftAtStart
-          ? `Semua itiak lawan sudah finis duluan sementara ${telemetry.duckName} belum dilempar.`
+          ? 'Lawan sudah finis sebelum itiakmu dilempar.'
           : eliminated
-            ? `${telemetry.duckName} terhenti di jarak ${distance} m dari ${raceDistance} m.`
-            : `${telemetry.duckName} menuntaskan ${raceDistance} m dalam ${timeText} detik.`
+            ? `Terhenti di ${distance} m dari ${raceDistance} m.`
+            : `${raceDistance} m dalam ${timeText} detik`
       );
 
       setText(els.podiumRank, eliminated ? 'ELIM' : `#${rank}`);
@@ -924,11 +1000,13 @@
 
       if (els.podiumStandings) {
         els.podiumStandings.innerHTML = '';
+        const standMedals = ['🥇', '🥈', '🥉'];
         telemetry.standings.forEach((row) => {
           const li = doc.createElement('li');
           if (row.isPlayer) li.classList.add('is-player');
           const left = doc.createElement('span');
-          left.textContent = `#${row.rank || '-'} ${row.duckName || 'Itiak'}${row.isPlayer ? ' (Kamu)' : ''}`;
+          const medalLabel = standMedals[(row.rank || 99) - 1] || `#${row.rank || '-'}`;
+          left.textContent = `${medalLabel} ${row.duckName || 'Itiak'}${row.isPlayer ? ' (Kamu)' : ''}`;
           const right = doc.createElement('strong');
           right.textContent =
             row.status === 'eliminated'
@@ -943,9 +1021,12 @@
       }
 
       setText(els.podiumAiSource, 'Memuat komentator...');
-      setText(els.podiumCommentary, 'Komentator Payakumbuh sedang menyiapkan ulasan...');
+      setText(els.podiumCommentary, 'Menyiapkan komentar...');
       setText(els.podiumTip, '');
-      setText(els.podiumRecordBadge, eliminated ? 'Tidak masuk rekor (Tereliminasi)' : 'Memeriksa Top 5...');
+      if (els.podiumRecordBadge) {
+        els.podiumRecordBadge.textContent = '';
+        els.podiumRecordBadge.hidden = true;
+      }
       if (els.podiumHighlights) els.podiumHighlights.innerHTML = '';
 
       const fallbackKom =
@@ -960,7 +1041,6 @@
             };
 
       if (!aiClient) {
-        setText(els.podiumTitle, fallbackKom.title);
         setText(els.podiumAiSource, 'Local Fallback');
         setText(els.podiumCommentary, fallbackKom.commentary);
         setText(els.podiumTip, `💡 Tips Tuo Itiak: ${fallbackKom.tuoItiakTip}`);
@@ -990,7 +1070,6 @@
       const komRes =
         komSettled.status === 'fulfilled' && komSettled.value ? komSettled.value : fallbackKom;
 
-      if (komRes.title) setText(els.podiumTitle, komRes.title);
       setText(
         els.podiumAiSource,
         komRes.source === 'gemini'
@@ -1030,14 +1109,14 @@
       const entries = (finalLbRes && Array.isArray(finalLbRes.entries) && finalLbRes.entries) || [];
       const highlightId = finalLbRes && finalLbRes.madeTop5 && finalLbRes.entry ? finalLbRes.entry.id : null;
 
-      if (eliminated) {
-        setText(els.podiumRecordBadge, 'Tidak masuk rekor (Tereliminasi)');
-      } else if (finalLbRes && finalLbRes.madeTop5) {
-        setText(els.podiumRecordBadge, `Rekor Baru #${finalLbRes.position}!`);
-      } else if (finalLbRes && finalLbRes.fromCache) {
-        setText(els.podiumRecordBadge, 'Papan skor (Cache Lokal)');
-      } else {
-        setText(els.podiumRecordBadge, 'Belum menembus Top 5');
+      if (els.podiumRecordBadge) {
+        if (!eliminated && finalLbRes && finalLbRes.madeTop5) {
+          els.podiumRecordBadge.textContent = `🎉 Rekor #${finalLbRes.position}!`;
+          els.podiumRecordBadge.hidden = false;
+        } else {
+          els.podiumRecordBadge.textContent = '';
+          els.podiumRecordBadge.hidden = true;
+        }
       }
 
       renderLeaderboardList(els.podiumLeaderboard, entries, highlightId);
@@ -1048,6 +1127,12 @@
     // ----------------------------------------------------------------------
     // Voice Control 1: Bicara Resep (#btn-voice-recipe)
     // ----------------------------------------------------------------------
+    function setRecipeVoiceStatus(message, visible = Boolean(message)) {
+      if (!els.voiceRecipeStatus) return;
+      els.voiceRecipeStatus.textContent = message || '';
+      els.voiceRecipeStatus.hidden = !visible || !message;
+    }
+
     function stopRecipeVoice() {
       state.recipeListening = false;
       if (state.recipeRecognition) {
@@ -1063,20 +1148,20 @@
       }
       if (els.btnVoiceRecipe) {
         els.btnVoiceRecipe.classList.remove('listening');
-        els.btnVoiceRecipe.textContent = '🎤 Bicara Resep';
+        els.btnVoiceRecipe.textContent = '🎤 Suara';
       }
     }
 
     function toggleRecipeVoice() {
       if (state.recipeListening) {
         stopRecipeVoice();
-        setText(els.voiceRecipeStatus, 'Mikrofon resep dimatikan.');
+        setRecipeVoiceStatus('', false);
         return false;
       }
 
       const SpeechCtor = getSpeechRecognitionCtor(scope);
       if (!SpeechCtor) {
-        setText(els.voiceRecipeStatus, 'Browser ini belum mendukung Web Speech API. Ketik resep langsung ya!');
+        setRecipeVoiceStatus('Browser belum mendukung suara. Ketik resep langsung.');
         return false;
       }
 
@@ -1095,17 +1180,16 @@
           const clean = transcript.trim();
           if (clean && els.inputRecipe) {
             els.inputRecipe.value = clean;
-            setText(els.voiceRecipeStatus, `Terdengar: "${clean}"`);
+            setRecipeVoiceStatus(`Terdengar: "${clean}"`);
           }
         };
 
         rec.onerror = (event) => {
           const code = event && event.error ? event.error : 'unknown';
-          setText(
-            els.voiceRecipeStatus,
+          setRecipeVoiceStatus(
             code === 'not-allowed'
-              ? 'Izin mikrofon ditolak. Aktifkan izin mic di browser.'
-              : `Suara tidak tertangkap (${code}). Coba lagi atau ketik manual.`
+              ? 'Izin mikrofon ditolak.'
+              : `Suara tidak tertangkap (${code}).`
           );
           stopRecipeVoice();
         };
@@ -1118,14 +1202,14 @@
         state.recipeListening = true;
         if (els.btnVoiceRecipe) {
           els.btnVoiceRecipe.classList.add('listening');
-          els.btnVoiceRecipe.textContent = '⏹️ Stop Bicara';
+          els.btnVoiceRecipe.textContent = '⏹️ Stop';
         }
-        setText(els.voiceRecipeStatus, '🎙️ Mendengarkan... sebutkan bahan resep Anda!');
+        setRecipeVoiceStatus('🎙️ Sebutkan bahan resep...');
         rec.start();
         return true;
       } catch {
         stopRecipeVoice();
-        setText(els.voiceRecipeStatus, 'Gagal memulai mikrofon. Ketik resep secara manual.');
+        setRecipeVoiceStatus('Gagal memulai mikrofon.');
         return false;
       }
     }
@@ -1154,7 +1238,7 @@
       }
       if (els.btnVoiceTurbo) {
         els.btnVoiceTurbo.classList.remove('listening');
-        els.btnVoiceTurbo.textContent = '🎤 Mic TURBO: OFF';
+        els.btnVoiceTurbo.textContent = '🎤 Mic';
       }
       setVoiceTurboBanner('', false);
     }
@@ -1222,7 +1306,7 @@
         state.turboListening = true;
         if (els.btnVoiceTurbo) {
           els.btnVoiceTurbo.classList.add('listening');
-          els.btnVoiceTurbo.textContent = '🎤 Mic TURBO: ON';
+          els.btnVoiceTurbo.textContent = '🎤 ON';
         }
         setVoiceTurboBanner('🎙️ Mic aktif! Teriak "TURBO!" atau "GAS!" saat energi penuh.', true);
         rec.start();
@@ -1238,7 +1322,7 @@
     // Modal Interaktif: Inspektor JSON AI, Top 5 Papan Skor, Ensiklopedia 1-per-1
     // ----------------------------------------------------------------------
     function closeAllModals() {
-      [els.modalJson, els.modalLeaderboard, els.modalEncyclopedia].forEach((m) => {
+      [els.modalHowto, els.modalJson, els.modalLeaderboard, els.modalEncyclopedia].forEach((m) => {
         if (m) m.hidden = true;
       });
       if (els.modalBackdrop) els.modalBackdrop.hidden = true;
@@ -1675,6 +1759,58 @@
         scope.addEventListener('keydown', unlockOnGesture, { once: true });
       }
 
+      // Home & Topbar navigation
+      if (els.btnHomeEnter) {
+        els.btnHomeEnter.addEventListener('click', enterGameFromHome);
+      }
+      if (els.btnHowtoPlay) {
+        els.btnHowtoPlay.addEventListener('click', enterGameFromHome);
+      }
+      if (els.btnHomeExit) {
+        els.btnHomeExit.addEventListener('click', () => setHomeView('confirm'));
+      }
+      if (els.btnExitCancel) {
+        els.btnExitCancel.addEventListener('click', () => setHomeView('main'));
+      }
+      if (els.btnExitConfirm) {
+        els.btnExitConfirm.addEventListener('click', confirmExitGame);
+      }
+      if (els.btnExitReenter) {
+        els.btnExitReenter.addEventListener('click', () => setHomeView('main'));
+      }
+      if (els.btnHomeHowto) {
+        els.btnHomeHowto.addEventListener('click', () => openModal(els.modalHowto));
+      }
+      if (els.btnHomeLeaderboard) {
+        els.btnHomeLeaderboard.addEventListener('click', async () => {
+          openModal(els.modalLeaderboard);
+          await refreshLeaderboardModal();
+        });
+      }
+      if (els.btnHomeEncyclopedia) {
+        els.btnHomeEncyclopedia.addEventListener('click', () => {
+          toggleEncAddPanel(false);
+          renderEncyclopediaTopic(state.encIndex);
+          openModal(els.modalEncyclopedia);
+        });
+      }
+      const goHome = () => {
+        closeAllModals();
+        showScreen('home');
+      };
+      if (els.btnTopbarHome) {
+        els.btnTopbarHome.addEventListener('click', goHome);
+      }
+      if (els.btnBrandHome) {
+        els.btnBrandHome.addEventListener('click', goHome);
+        els.btnBrandHome.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            goHome();
+          }
+        });
+      }
+
       // Modal triggers
       if (els.btnOpenJson) {
         els.btnOpenJson.addEventListener('click', () => {
@@ -1785,7 +1921,11 @@
       if (scope && typeof scope.addEventListener === 'function') {
         scope.addEventListener('keydown', (e) => {
           if (e.key === 'Escape') {
-            closeAllModals();
+            if (state.activeModal) {
+              closeAllModals();
+            } else if (state.activeScreen === 'home' && state.homeView === 'confirm') {
+              setHomeView('main');
+            }
             return;
           }
           if (state.activeModal === 'modal-encyclopedia') {
@@ -1793,6 +1933,14 @@
             if (targetTag !== 'INPUT' && targetTag !== 'TEXTAREA') {
               if (e.key === 'ArrowLeft') renderEncyclopediaTopic(state.encIndex - 1);
               else if (e.key === 'ArrowRight') renderEncyclopediaTopic(state.encIndex + 1);
+            }
+            return;
+          }
+          if (state.activeScreen === 'home' && !state.activeModal && state.homeView === 'main' && e.key === 'Enter') {
+            const targetTag = e.target && e.target.tagName ? String(e.target.tagName).toUpperCase() : '';
+            if (targetTag !== 'BUTTON') {
+              e.preventDefault();
+              enterGameFromHome();
             }
             return;
           }
@@ -1813,7 +1961,7 @@
       if (state.currentProfile) {
         renderProfilePreview(state.currentProfile);
       }
-      showScreen('prep');
+      showScreen('home');
       loadConfig();
       return api;
     }
@@ -1821,6 +1969,9 @@
     const api = {
       init,
       showScreen,
+      setHomeView,
+      enterGameFromHome,
+      confirmExitGame,
       renderProfilePreview,
       handleRacikSubmit,
       startRace,

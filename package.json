@@ -1,0 +1,10 @@
+{
+  "name": "pacu-itiak-turbo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Game balapan itik terbang AI-driven bertema budaya Payakumbuh Minangkabau.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

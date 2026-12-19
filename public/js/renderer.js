@@ -2462,17 +2462,6 @@
       ctx.arc(barX + clamp(pDist / courseLen, 0, 1, 0) * barW, barY + barH * 0.5, 7, 0, Math.PI * 2);
       ctx.fill();
 
-      // Dynamic wind pill at top-right
-      const windVal = num(state.currentWind, 0);
-      const windLabel = windVal < -0.15 ? `Angin Sakal ${Math.abs(windVal).toFixed(2)}` : windVal > 0.15 ? `Angin Dorong +${windVal.toFixed(2)}` : 'Angin Tenang';
-      ctx.fillStyle = 'rgba(24, 24, 27, 0.72)';
-      roundedRectPath(ctx, w - 210, 12, 186, 26, 7);
-      ctx.fill();
-      ctx.fillStyle = windVal < -0.15 ? '#fca5a5' : '#bae6fd';
-      ctx.font = 'bold 11px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(windLabel, w - 117, 29);
-
       if (phase === 'launching') {
         const meterW = 360;
         const meterH = 26;
