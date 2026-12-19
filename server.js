@@ -26,6 +26,7 @@ const {
 } = require('./server/ai-client');
 const { readLeaderboard, writeLeaderboard } = require('./server/leaderboard');
 const { MIME_TYPES, getMimeType, serveStatic } = require('./server/static');
+const { getAudioManifest } = require('./server/audio-manifest');
 const {
   sendJson,
   handleConfig,
@@ -89,6 +90,15 @@ function createServer(options = {}) {
 
       if (pathname === '/api/leaderboard') {
         await handleLeaderboard(req, res, leaderboardPath);
+        return;
+      }
+
+      if (pathname === '/api/audio/manifest') {
+        if (req.method !== 'GET') {
+          sendJson(res, 405, { ok: false, error: 'Gunakan GET untuk /api/audio/manifest' });
+          return;
+        }
+        sendJson(res, 200, getAudioManifest(publicDir));
         return;
       }
 

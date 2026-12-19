@@ -1,478 +1,1686 @@
-(function attachAudioModule(rootFactory) {
+(function (global) {
   'use strict';
 
-  const globalScope =
-    typeof window !== 'undefined'
-      ? window
-      : typeof globalThis !== 'undefined'
-        ? globalThis
-        : this;
+  const PacuItiak = (global.PacuItiak = global.PacuItiak || {});
 
-  const exported = rootFactory(globalScope);
+  let ctx = null;
+  let masterGain = null;
+  let masterVolume = 1.0;
+  let recordDest = null;
+  let muted = false;
+  let bgmTimer = null;
+  let bgmStep = 0;
 
-  if (typeof module === 'object' && module && module.exports) {
-    module.exports = exported;
-  }
-  if (globalScope && typeof globalScope === 'object') {
-    globalScope.PacuItiak = globalScope.PacuItiak || {};
-    globalScope.PacuItiak.Audio = exported;
-  }
-})(function createAudioNamespace(globalScope) {
-  'use strict';
+  const decodedBufferCache = new Map();
+  const rawBgmBytesCache = new Map();
+  let activeBufferSource = null;
 
-  // Minang pentatonic scale (C major pentatonic across octaves for talempong/saluang feel)
-  const TALEMPONG_NOTES = Object.freeze([261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 587.33, 659.25, 783.99, 880.0, 1046.5]);
+  // BGM Track Player + Auto-Ducking agar suara komentator selalu paling jelas
+  let bgmSourceNode = null;
+  let bgmGainNode = null;
+  let bgmAudioEl = null;
+  let bgmElLoopTimer = null;
+  let bgmDucked = false;
+  let bgmBoosted = false;
+  let bgmPlayingCustom = false;
+  let bgmStarting = false;
+  let bgmRunId = 0;
 
-  function clampNumber(val, min, max, fallback) {
-    const n = Number(val);
-    if (!Number.isFinite(n)) return fallback;
-    return Math.max(min, Math.min(max, n));
-  }
+  // Daftar file default agar tetap bisa diputar walau dibuka lewat file:// (tanpa server)
+  const KNOWN_LOCAL_SHOUTS = [
+    'taruih', 'capek', 'mantab', 'babayo_itiak_den', 'leyak_itiak_ang',
+    'sagiko_se_nyo', 'launch_itu_nyo', 'launch_rancak_lemparan', 'launch_agiah_naiak',
+    'start_lapeh', 'pacah_samba_lado', 'tambuah_ciek', 'ikuik_angin', 'kancang_bana',
+    'ondeh_pasawat', 'indak_ado_lawan', 'tingga_balakang', 'ma_itiak_ang',
+    'ondeh_tasangkuik', 'bajak_sawah', 'itiak_lado_mudo', 'tipih_bana',
+    'sangenek_lai', 'manang_juara', 'kalah_kuali',
+    'cutscene_panen_sorak', 'cutscene_obrol_panen', 'cutscene_ajak_pacu'
+  ];
+  const KNOWN_LOCAL_SAMPLES = [
+    'komentator_juara1', 'komentator_podium2', 'komentator_nabrak',
+    'komentator_start', 'komentator_nemesis'
+  ];
 
-  function resolveAudioContextCtor(scope) {
-    if (!scope || typeof scope !== 'object') return null;
-    return scope.AudioContext || scope.webkitAudioContext || null;
-  }
+  // Status aset & mesin TTS
+  let manifest = {
+    ttsMode: 'browser-tts',
+    ttsModel: 'web-speech-id',
+    shouts: {},
+    samples: {},
+    bgm: { available: false, url: null, file: null, config: { startSec: 1.5, endSec: 0, volume: 1.45, duckVolume: 0.88, playbackRate: 1.0 } }
+  };
+  const VOICE_BOOST_GAIN = 1.85;
+  let warmExciterCurve = null;
 
-  /**
-   * Procedural Web Audio API sound engine for Pacu Itiak Turbo.
-   * Gracefully degrades to safe no-ops in headless or muted environments.
-   */
-  class AudioEngine {
-    constructor(options = {}) {
-      this._scope = options.globalScope || globalScope;
-      this._ctx = null;
-      this._masterGain = null;
-      this._noiseBuffer = null;
-      this._muted = Boolean(options.muted);
-      this._volume = clampNumber(options.volume, 0, 1, 0.55);
-      this._bgmTimer = null;
-      this._bgmStep = 0;
-      this._destroyed = false;
+  function getWarmExciterCurve(drive = 2.4) {
+    if (warmExciterCurve) return warmExciterCurve;
+    const n = 2048;
+    const curve = new Float32Array(n);
+    for (let i = 0; i < n; i += 1) {
+      const x = (i * 2) / (n - 1) - 1;
+      // Soft-clipping harmonik (menghasilkan harmonik ke-2 & ke-3 agar bass gandang terdengar jelas di speaker laptop!)
+      curve[i] = Math.tanh(x * drive + 0.12 * x * x) / Math.tanh(drive);
     }
+    warmExciterCurve = curve;
+    return curve;
+  }
+  let manifestLoaded = false;
 
-    /** Initialize the underlying AudioContext lazily when available. */
-    init() {
-      if (this._destroyed) return false;
-      if (this._ctx) return true;
+  // Player audio aktif
+  let activeShoutAudio = null;
+  let activeCommentaryAudio = null;
+  let activeCommentaryAbort = null;
+  const ttsBlobCache = new Map();
 
-      const Ctor = resolveAudioContextCtor(this._scope);
-      if (typeof Ctor !== 'function') return false;
+  // ==================== ANTREAN SUARA SEKUENSIAL (ANTI BENTROK / ANTI TERPOTONG) ====================
+  let voicePlaying = false;
+  let voiceQueue = [];
+  let voiceGapTimer = null;
+  let lastVoiceEndedAt = 0;
+  let voiceRunToken = 0;
+  let finishAudioLock = false;
+  let lastPlayedVoiceId = null;
+  let lastPlayedFinishId = null;
+  const recentVoiceIds = [];
+  const lastPlayedAtById = new Map();
+  const VOICE_REPEAT_COOLDOWN_MS = 18000;
+  let shoutListener = null;
 
-      try {
-        this._ctx = new Ctor();
-        this._masterGain = this._ctx.createGain();
-        this._masterGain.gain.setValueAtTime(this._muted ? 0 : this._volume, this._ctx.currentTime);
-        this._masterGain.connect(this._ctx.destination);
-        this._noiseBuffer = this._createNoiseBuffer(0.6);
-        return true;
-      } catch {
-        this._ctx = null;
-        this._masterGain = null;
-        return false;
+  // Browser Web Speech API state
+  let cachedVoices = [];
+  let speakDelayTimer = null;
+  let keepAliveTimer = null;
+
+  // Tangga nada pentatonik ceria bernuansa Talempong Minangkabau
+  const TALEMPONG_NOTES = [523.25, 587.33, 659.25, 783.99, 880.0, 783.99, 659.25, 587.33];
+  const HARVEST_TALEMPONG = [523.25, 659.25, 783.99, 880.0, 1046.5, 880.0, 783.99, 659.25, 587.33, 659.25, 783.99, 587.33];
+
+  function isHttpOrigin() {
+    return global.location && /^https?:$/i.test(global.location.protocol);
+  }
+
+  function ensureContext() {
+    if (muted) return null;
+    if (!ctx) {
+      const AudioCtx = global.AudioContext || global.webkitAudioContext;
+      if (!AudioCtx) return null;
+      ctx = new AudioCtx();
+      masterGain = ctx.createGain();
+      masterGain.gain.value = muted ? 0 : masterVolume;
+      if (typeof ctx.createDynamicsCompressor === 'function') {
+        const limiter = ctx.createDynamicsCompressor();
+        limiter.threshold.setValueAtTime(-6, ctx.currentTime);
+        limiter.knee.setValueAtTime(12, ctx.currentTime);
+        limiter.ratio.setValueAtTime(6, ctx.currentTime);
+        limiter.attack.setValueAtTime(0.003, ctx.currentTime);
+        limiter.release.setValueAtTime(0.18, ctx.currentTime);
+        masterGain.connect(limiter);
+        limiter.connect(ctx.destination);
+        if (typeof ctx.createMediaStreamDestination === 'function') {
+          recordDest = ctx.createMediaStreamDestination();
+          limiter.connect(recordDest);
+        }
+      } else {
+        masterGain.connect(ctx.destination);
+        if (typeof ctx.createMediaStreamDestination === 'function') {
+          recordDest = ctx.createMediaStreamDestination();
+          masterGain.connect(recordDest);
+        }
       }
     }
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+    return ctx;
+  }
 
-    /** Resume a suspended AudioContext after a user gesture. */
-    unlock() {
-      if (!this.init() || !this._ctx) return false;
-      if (this._ctx.state === 'suspended' && typeof this._ctx.resume === 'function') {
-        try {
-          const p = this._ctx.resume();
-          if (p && typeof p.catch === 'function') p.catch(() => {});
-        } catch {
-          // Ignore resume failures outside user gesture
-        }
+  function getOutputNode(ac) {
+    return masterGain || ac.destination;
+  }
+
+  function tone(freq, duration, type = 'triangle', gainVal = 0.08, slideTo = null, delay = 0) {
+    const ac = ensureContext();
+    if (!ac) return;
+
+    const now = ac.currentTime + delay;
+    const osc = ac.createOscillator();
+    const gain = ac.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (slideTo) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(40, slideTo), now + duration);
+    }
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(gainVal, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+    osc.connect(gain);
+    gain.connect(getOutputNode(ac));
+    osc.start(now);
+    osc.stop(now + duration + 0.02);
+  }
+
+  function playCrowdBurst(mood = 'cheer') {
+    const ac = ensureContext();
+    if (!ac) return;
+
+    const duration = mood === 'win' ? 1.15 : mood === 'bonk' ? 0.6 : 0.55;
+    const sampleCount = Math.floor(ac.sampleRate * duration);
+    const buffer = ac.createBuffer(1, sampleCount, ac.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < sampleCount; i += 1) {
+      data[i] = (Math.random() * 2 - 1) * 0.85;
+    }
+
+    const src = ac.createBufferSource();
+    src.buffer = buffer;
+
+    const filter = ac.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = mood === 'bonk' ? 2.6 : 1.3;
+
+    const now = ac.currentTime;
+    if (mood === 'bonk' || mood === 'lose') {
+      filter.frequency.setValueAtTime(920, now);
+      filter.frequency.exponentialRampToValueAtTime(380, now + duration);
+    } else if (mood === 'win') {
+      filter.frequency.setValueAtTime(720, now);
+      filter.frequency.exponentialRampToValueAtTime(1650, now + duration * 0.72);
+    } else {
+      filter.frequency.setValueAtTime(840, now);
+      filter.frequency.exponentialRampToValueAtTime(1380, now + duration);
+    }
+
+    const gain = ac.createGain();
+    const peak = mood === 'win' ? 0.22 : 0.14;
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(peak, now + 0.08);
+    gain.gain.exponentialRampToValueAtTime(peak * 0.72, now + duration * 0.65);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(getOutputNode(ac));
+    src.start(now);
+    src.stop(now + duration + 0.02);
+  }
+
+  function getActiveBgmConfig() {
+    const cfg = manifest.bgm?.config || {};
+    return {
+      startSec: Math.max(0, Number(cfg.startSec) || 0),
+      endSec: Math.max(0, Number(cfg.endSec) || 0),
+      volume: Math.max(0.05, Math.min(2.5, Number(cfg.volume) || 1.45)),
+      duckVolume: Math.max(0.03, Math.min(1.8, Number(cfg.duckVolume) || 0.88)),
+      playbackRate: Math.max(0.85, Math.min(1.25, Number(cfg.playbackRate) || 1.0))
+    };
+  }
+
+  function applyBgmGain(immediate = false) {
+    const cfg = getActiveBgmConfig();
+    const target = Math.max(0.001, bgmDucked ? cfg.duckVolume : cfg.volume);
+    if (bgmGainNode && ctx) {
+      const now = ctx.currentTime;
+      const curVal = Number.isFinite(bgmGainNode.gain.value) ? Math.max(0.001, bgmGainNode.gain.value) : target;
+      bgmGainNode.gain.cancelScheduledValues(now);
+      if (immediate) {
+        bgmGainNode.gain.setValueAtTime(target, now);
+      } else {
+        bgmGainNode.gain.setValueAtTime(curVal, now);
+        bgmGainNode.gain.linearRampToValueAtTime(target, now + (bgmDucked ? 0.12 : 0.32));
+      }
+    }
+    if (bgmAudioEl) {
+      bgmAudioEl.volume = Math.max(0, Math.min(1, target));
+    }
+  }
+
+  function applyBgmRate() {
+    const cfg = getActiveBgmConfig();
+    const rate = Math.min(1.28, cfg.playbackRate * (bgmBoosted ? 1.06 : 1.0));
+    if (bgmSourceNode && ctx) {
+      try {
+        bgmSourceNode.playbackRate.setTargetAtTime(rate, ctx.currentTime, 0.15);
+      } catch {}
+    }
+    if (bgmAudioEl) {
+      bgmAudioEl.playbackRate = rate;
+    }
+  }
+
+  function setBgmDucking(active) {
+    const next = Boolean(active);
+    if (bgmDucked === next) return;
+    bgmDucked = next;
+    applyBgmGain(false);
+  }
+
+  function stopCustomBgm(fadeMs = 280, bumpRunId = true) {
+    if (bumpRunId) bgmRunId += 1;
+    bgmPlayingCustom = false;
+    bgmStarting = false;
+    if (bgmElLoopTimer) {
+      clearInterval(bgmElLoopTimer);
+      bgmElLoopTimer = null;
+    }
+    if (bgmSourceNode) {
+      const srcToStop = bgmSourceNode;
+      const gainToFade = bgmGainNode;
+      bgmSourceNode = null;
+      bgmGainNode = null;
+      if (gainToFade && ctx && fadeMs > 0) {
+        const now = ctx.currentTime;
+        gainToFade.gain.cancelScheduledValues(now);
+        gainToFade.gain.setValueAtTime(Math.max(0.0001, gainToFade.gain.value), now);
+        gainToFade.gain.linearRampToValueAtTime(0.0001, now + fadeMs / 1000);
+        setTimeout(() => {
+          try { srcToStop.stop(); } catch {}
+        }, fadeMs + 30);
+      } else {
+        try { srcToStop.stop(); } catch {}
+      }
+    }
+    if (bgmAudioEl) {
+      try {
+        bgmAudioEl.pause();
+        bgmAudioEl.currentTime = 0;
+      } catch {}
+      bgmAudioEl = null;
+    }
+  }
+
+  async function preloadBgmBuffer() {
+    if (!isHttpOrigin()) return;
+    const bgmInfo = manifest.bgm;
+    if (!bgmInfo?.available || !bgmInfo?.url) return;
+    if (decodedBufferCache.has(bgmInfo.url)) return;
+    try {
+      let rawBytes = rawBgmBytesCache.get(bgmInfo.url);
+      if (!rawBytes) {
+        const res = await fetch(bgmInfo.url);
+        if (!res.ok) return;
+        rawBytes = await res.arrayBuffer();
+        rawBgmBytesCache.set(bgmInfo.url, rawBytes);
+      }
+      const ac = ctx;
+      if (!ac) return;
+      const buf = await ac.decodeAudioData(rawBytes.slice(0));
+      decodedBufferCache.set(bgmInfo.url, buf);
+    } catch {}
+  }
+
+  async function startCustomBgm(overrideConfig = null) {
+    if (muted) return false;
+    if (!overrideConfig && (bgmPlayingCustom || bgmStarting)) {
+      if (ctx && ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
       }
       return true;
     }
+    if (!manifestLoaded) {
+      await refreshManifest();
+    }
+    const bgmInfo = manifest.bgm;
+    if (!bgmInfo?.available || !bgmInfo?.url) return false;
 
-    setMuted(muted) {
-      this._muted = Boolean(muted);
-      if (this._ctx && this._masterGain) {
-        this._masterGain.gain.setValueAtTime(this._muted ? 0 : this._volume, this._ctx.currentTime);
+    // Hentikan BGM lama SEBELUM mencatat myRun agar tidak membatalkan start baru
+    stopBgm();
+    const myRun = ++bgmRunId;
+    bgmStarting = true;
+    const cfg = overrideConfig
+      ? { ...getActiveBgmConfig(), ...overrideConfig }
+      : getActiveBgmConfig();
+
+    try {
+      if (isHttpOrigin()) {
+        const ac = ensureContext();
+        if (ac) {
+          try {
+            if (ac.state === 'suspended') {
+              await ac.resume().catch(() => {});
+            }
+            let buf = decodedBufferCache.get(bgmInfo.url);
+            if (!buf) {
+              let rawBytes = rawBgmBytesCache.get(bgmInfo.url);
+              if (!rawBytes) {
+                const res = await fetch(bgmInfo.url);
+                if (!res.ok) throw new Error('BGM HTTP ' + res.status);
+                rawBytes = await res.arrayBuffer();
+                rawBgmBytesCache.set(bgmInfo.url, rawBytes);
+              }
+              buf = await ac.decodeAudioData(rawBytes.slice(0));
+              decodedBufferCache.set(bgmInfo.url, buf);
+            }
+            if (muted || myRun !== bgmRunId) return false;
+
+            stopCustomBgm(0, false);
+            if (bgmTimer) {
+              clearInterval(bgmTimer);
+              bgmTimer = null;
+            }
+            const src = ac.createBufferSource();
+            const gain = ac.createGain();
+            src.buffer = buf;
+            src.loop = true;
+
+            const dur = buf.duration || 0;
+            const startSec = Math.max(0, Math.min(dur > 1 ? dur - 1 : 0, cfg.startSec));
+            const endSec = cfg.endSec > startSec + 1.5 && cfg.endSec <= dur ? cfg.endSec : dur;
+            src.loopStart = startSec;
+            src.loopEnd = endSec;
+            src.playbackRate.value = cfg.playbackRate * (bgmBoosted ? 1.06 : 1.0);
+
+            const targetVol = Math.max(0.001, bgmDucked ? cfg.duckVolume : cfg.volume);
+            const now = ac.currentTime;
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.linearRampToValueAtTime(targetVol, now + 0.15);
+
+            // Rantai EQ + Harmonic Exciter khusus Gandang Tambua Tasa:
+            // race-bgm.wav aslinya dominan sub-bass <200Hz (tidak terdengar di speaker laptop).
+            // Rantai ini membuang sub-bass lumpur, membangkitkan harmonik gandang di 250-900Hz & tasa di >2.2kHz!
+            if (typeof ac.createBiquadFilter === 'function') {
+              const hp = ac.createBiquadFilter();
+              hp.type = 'highpass';
+              hp.frequency.setValueAtTime(115, now);
+              hp.Q.setValueAtTime(0.8, now);
+
+              const punch = ac.createBiquadFilter();
+              punch.type = 'peaking';
+              punch.frequency.setValueAtTime(270, now);
+              punch.Q.setValueAtTime(1.0, now);
+              punch.gain.setValueAtTime(9.5, now);
+
+              const body = ac.createBiquadFilter();
+              body.type = 'peaking';
+              body.frequency.setValueAtTime(780, now);
+              body.Q.setValueAtTime(0.95, now);
+              body.gain.setValueAtTime(11.5, now);
+
+              const tasa = ac.createBiquadFilter();
+              tasa.type = 'highshelf';
+              tasa.frequency.setValueAtTime(2100, now);
+              tasa.gain.setValueAtTime(10.5, now);
+
+              if (typeof ac.createWaveShaper === 'function') {
+                const exciter = ac.createWaveShaper();
+                exciter.curve = getWarmExciterCurve(2.4);
+                exciter.oversample = '2x';
+                src.connect(hp);
+                hp.connect(exciter);
+                exciter.connect(punch);
+              } else {
+                src.connect(hp);
+                hp.connect(punch);
+              }
+              punch.connect(body);
+              body.connect(tasa);
+              tasa.connect(gain);
+            } else {
+              src.connect(gain);
+            }
+            gain.connect(getOutputNode(ac));
+            src.start(now, startSec);
+
+            bgmSourceNode = src;
+            bgmGainNode = gain;
+            bgmPlayingCustom = true;
+            return true;
+          } catch {
+            // Lanjut ke fallback HTMLAudioElement
+          }
+        }
       }
-      if (this._muted) {
-        this.stopBGM();
+
+      if (muted || myRun !== bgmRunId) return false;
+
+      // Fallback HTMLAudioElement dengan loop segmen manual
+      try {
+        stopCustomBgm(0, false);
+        if (bgmTimer) {
+          clearInterval(bgmTimer);
+          bgmTimer = null;
+        }
+        const audio = new Audio(bgmInfo.url);
+        audio.loop = true;
+        audio.volume = Math.max(0, Math.min(1, bgmDucked ? cfg.duckVolume : cfg.volume));
+        audio.playbackRate = cfg.playbackRate * (bgmBoosted ? 1.06 : 1.0);
+        audio.currentTime = cfg.startSec || 0;
+        await audio.play();
+        if (muted || myRun !== bgmRunId) {
+          audio.pause();
+          return false;
+        }
+        bgmAudioEl = audio;
+        bgmPlayingCustom = true;
+        if (cfg.endSec > cfg.startSec + 1.5) {
+          bgmElLoopTimer = setInterval(() => {
+            if (!bgmAudioEl) return;
+            if (bgmAudioEl.currentTime >= cfg.endSec) {
+              bgmAudioEl.currentTime = cfg.startSec;
+            }
+          }, 120);
+        }
+        return true;
+      } catch {
+        return false;
       }
-      return this._muted;
+    } finally {
+      if (myRun === bgmRunId) bgmStarting = false;
+    }
+  }
+
+  function startSynthBgm() {
+    if (bgmTimer || muted) return;
+    ensureContext();
+    bgmTimer = setInterval(() => {
+      if (muted) return;
+      const mult = bgmDucked ? 0.45 : 1.0;
+      const note = TALEMPONG_NOTES[bgmStep % TALEMPONG_NOTES.length];
+      tone(note, 0.19, 'triangle', 0.036 * mult);
+      tone(note * 2, 0.09, 'sine', 0.013 * mult);
+      if (bgmStep % 2 === 0) {
+        tone(112, 0.14, 'sine', 0.052 * mult, 70);
+      } else if (bgmStep % 4 === 3) {
+        tone(165, 0.08, 'triangle', 0.028 * mult, 115);
+      }
+      bgmStep += 1;
+    }, 240);
+  }
+
+  async function startBgm() {
+    if (muted) return;
+    if (!manifestLoaded) {
+      await refreshManifest();
+    }
+    if (manifest.bgm?.available && manifest.bgm?.url) {
+      const ok = await startCustomBgm();
+      if (ok) return;
+    }
+    startSynthBgm();
+  }
+
+  function startCutsceneBgmLoop() {
+    stopBgm();
+    if (muted) return;
+    ensureContext();
+    bgmStep = 0;
+    const playStep = () => {
+      if (muted) return;
+      const note = HARVEST_TALEMPONG[bgmStep % HARVEST_TALEMPONG.length];
+      tone(note, 0.24, 'triangle', 0.12);
+      tone(note * 1.5, 0.14, 'sine', 0.05);
+      tone(note * 2, 0.09, 'sine', 0.026);
+      if (bgmStep % 3 === 0) {
+        tone(118, 0.19, 'sine', 0.14, 74);
+      } else if (bgmStep % 3 === 2) {
+        tone(178, 0.11, 'triangle', 0.07, 128);
+      }
+      if (bgmStep % 6 === 0) {
+        tone(196, 0.5, 'sine', 0.1, 188);
+      }
+      bgmStep += 1;
+    };
+    playStep();
+    bgmTimer = setInterval(playStep, 250);
+  }
+
+  function playHarvestCheerSynth() {
+    playCrowdBurst('win');
+    setTimeout(() => {
+      if (!muted) playCrowdBurst('cheer');
+    }, 360);
+    setTimeout(() => {
+      if (!muted) playCrowdBurst('win');
+    }, 780);
+    [523.25, 659.25, 783.99, 1046.5].forEach((n, i) => {
+      tone(n, 0.22, 'triangle', 0.13, null, i * 0.09);
+    });
+  }
+
+  function stopBgm() {
+    stopCustomBgm(260);
+    if (bgmTimer) {
+      clearInterval(bgmTimer);
+      bgmTimer = null;
+    }
+  }
+
+  // ==================== BROWSER WEB SPEECH API (FIXED) ====================
+
+  function refreshBrowserVoices() {
+    if (!global.speechSynthesis) return [];
+    try {
+      const list = global.speechSynthesis.getVoices() || [];
+      if (list.length > 0) cachedVoices = list;
+    } catch {}
+    return cachedVoices;
+  }
+
+  if (global.speechSynthesis) {
+    refreshBrowserVoices();
+    try {
+      global.speechSynthesis.addEventListener('voiceschanged', refreshBrowserVoices);
+    } catch {
+      global.speechSynthesis.onvoiceschanged = refreshBrowserVoices;
+    }
+  }
+
+  function scoreVoice(v) {
+    const name = (v.name || '').toLowerCase();
+    const lang = (v.lang || '').toLowerCase();
+    if (lang.startsWith('id')) {
+      if (name.includes('ardi') && name.includes('online')) return 120;
+      if (name.includes('google') && name.includes('indonesia')) return 110;
+      if (name.includes('gadis') && name.includes('online')) return 100;
+      if (name.includes('natural') || name.includes('online')) return 95;
+      return 80;
+    }
+    if (lang.startsWith('ms')) {
+      if (name.includes('osman') && name.includes('online')) return 70;
+      if (name.includes('natural') || name.includes('online')) return 65;
+      return 55;
+    }
+    return 0;
+  }
+
+  function pickBestIndonesianVoice(preferredURI = '') {
+    const voices = refreshBrowserVoices();
+    if (preferredURI) {
+      const exact = voices.find((v) => v.voiceURI === preferredURI || v.name === preferredURI);
+      if (exact) return { voice: exact, score: scoreVoice(exact) };
+    }
+    let best = null;
+    let bestScore = 0;
+    for (const v of voices) {
+      const s = scoreVoice(v);
+      if (s > bestScore) {
+        bestScore = s;
+        best = v;
+      }
+    }
+    return { voice: best, score: bestScore };
+  }
+
+  function clearSpeechTimers() {
+    if (speakDelayTimer) {
+      clearTimeout(speakDelayTimer);
+      speakDelayTimer = null;
+    }
+    if (keepAliveTimer) {
+      clearInterval(keepAliveTimer);
+      keepAliveTimer = null;
+    }
+  }
+
+  function stopBrowserSpeech() {
+    clearSpeechTimers();
+    if (global.speechSynthesis) {
+      try {
+        global.speechSynthesis.cancel();
+      } catch {}
+    }
+  }
+
+  function speakWithBrowserTTS(rawText, options = {}) {
+    return new Promise((resolve) => {
+      if (muted || !global.speechSynthesis || !rawText) {
+        options.onStatus?.({ engine: 'none', state: 'unavailable', message: 'Browser tidak mendukung Web Speech API.' });
+        resolve(false);
+        return;
+      }
+
+      const catalog = PacuItiak.AudioCatalog;
+      const textToSpeak = options.raw
+        ? String(rawText).trim()
+        : catalog
+          ? catalog.normalizeMinangForTTS(rawText, 'browser')
+          : String(rawText).trim();
+      if (!textToSpeak) {
+        resolve(false);
+        return;
+      }
+
+      const { voice, score } = pickBestIndonesianVoice(options.voiceURI);
+      if (!voice && !options.allowNonIndonesian) {
+        options.onStatus?.({
+          engine: 'browser-tts',
+          state: 'no-id-voice',
+          message: 'Voice Bahasa Indonesia tidak ditemukan di browser ini. Buka di Microsoft Edge/Chrome atau isi GEMINI_API_KEY di .env.'
+        });
+        resolve(false);
+        return;
+      }
+
+      const wasBusy = Boolean(global.speechSynthesis.speaking || global.speechSynthesis.pending);
+      stopBrowserSpeech();
+
+      const startNow = () => {
+        if (muted) {
+          resolve(false);
+          return;
+        }
+        try {
+          const utter = new SpeechSynthesisUtterance(textToSpeak);
+          if (voice) {
+            utter.voice = voice;
+            utter.lang = voice.lang || 'id-ID';
+          } else {
+            utter.lang = 'id-ID';
+          }
+          utter.rate = Number(options.rate) || 1.08;
+          utter.pitch = Number(options.pitch) || 1.04;
+          utter.volume = Number(options.volume) || 1.0;
+
+          utter.onstart = () => {
+            options.onStatus?.({
+              engine: 'browser-tts',
+              state: 'playing',
+              voiceName: voice ? voice.name : 'Default id-ID',
+              normalizedText: textToSpeak,
+              isMalayFallback: score > 0 && score < 80
+            });
+            clearInterval(keepAliveTimer);
+            keepAliveTimer = setInterval(() => {
+              if (!global.speechSynthesis || !global.speechSynthesis.speaking) {
+                clearInterval(keepAliveTimer);
+                keepAliveTimer = null;
+                return;
+              }
+              try {
+                global.speechSynthesis.pause();
+                global.speechSynthesis.resume();
+              } catch {}
+            }, 10000);
+          };
+
+          utter.onend = () => {
+            clearSpeechTimers();
+            options.onStatus?.({ engine: 'browser-tts', state: 'ended', voiceName: voice?.name });
+            options.onEnd?.();
+            resolve(true);
+          };
+
+          utter.onerror = (ev) => {
+            clearSpeechTimers();
+            options.onStatus?.({
+              engine: 'browser-tts',
+              state: 'error',
+              message: `Browser TTS error: ${ev?.error || 'unknown'}`
+            });
+            options.onEnd?.();
+            resolve(false);
+          };
+
+          global.speechSynthesis.speak(utter);
+        } catch (err) {
+          options.onStatus?.({ engine: 'browser-tts', state: 'error', message: err?.message || 'Gagal TTS' });
+          resolve(false);
+        }
+      };
+
+      if (wasBusy) {
+        speakDelayTimer = setTimeout(startNow, 85);
+      } else {
+        startNow();
+      }
+    });
+  }
+
+  // ==================== MANIFEST & PEMUTAR FILE AUDIO ====================
+
+  function buildStaticFallbackManifest(prefix = 'audio') {
+    const localShouts = {};
+    for (const id of KNOWN_LOCAL_SHOUTS) {
+      localShouts[id] = { url: `${prefix}/shouts/${id}.wav`, file: `${id}.wav`, localGuess: true };
+    }
+    const localSamples = {};
+    for (const id of KNOWN_LOCAL_SAMPLES) {
+      localSamples[id] = { url: `${prefix}/samples/${id}.wav`, file: `${id}.wav`, localGuess: true };
+    }
+    return {
+      ttsMode: 'browser-tts',
+      ttsModel: 'web-speech-id',
+      shouts: localShouts,
+      samples: localSamples,
+      bgm: { available: true, url: `${prefix}/bgm/race-bgm.wav`, file: 'race-bgm.wav', config: getActiveBgmConfig() }
+    };
+  }
+
+  async function refreshManifest() {
+    if (!isHttpOrigin()) {
+      manifest = buildStaticFallbackManifest('audio');
+      manifestLoaded = true;
+      return manifest;
+    }
+    try {
+      const res = await fetch('/api/audio/manifest', { cache: 'no-store' });
+      if (!res.ok) throw new Error('Manifest HTTP ' + res.status);
+      const data = await res.json();
+      manifest = {
+        ttsMode: data.ttsMode || 'browser-tts',
+        ttsModel: data.ttsModel || 'web-speech-id',
+        shouts: data.shouts || {},
+        samples: data.samples || {},
+        bgm: data.bgm || { available: true, url: '/audio/bgm/race-bgm.wav', file: 'race-bgm.wav', config: getActiveBgmConfig() }
+      };
+      manifestLoaded = true;
+    } catch {
+      // Fallback statis langsung ke /audio/... jika /api/audio/manifest belum aktif (mis. server lama / Live Server)
+      manifest = buildStaticFallbackManifest('/audio');
+      manifestLoaded = true;
+    }
+    return manifest;
+  }
+
+  function stopShoutAudio() {
+    if (activeBufferSource) {
+      try {
+        activeBufferSource.onended = null;
+        activeBufferSource.stop();
+      } catch {}
+      activeBufferSource = null;
+    }
+    if (activeShoutAudio) {
+      try {
+        activeShoutAudio.onended = null;
+        activeShoutAudio.onerror = null;
+        activeShoutAudio.pause();
+        activeShoutAudio.currentTime = 0;
+      } catch {}
+      activeShoutAudio = null;
+    }
+  }
+
+  function stopCommentaryAudio() {
+    if (activeCommentaryAbort) {
+      try {
+        activeCommentaryAbort.abort();
+      } catch {}
+      activeCommentaryAbort = null;
+    }
+    if (activeCommentaryAudio) {
+      try {
+        activeCommentaryAudio.onended = null;
+        activeCommentaryAudio.onerror = null;
+        activeCommentaryAudio.pause();
+        activeCommentaryAudio.currentTime = 0;
+      } catch {}
+      activeCommentaryAudio = null;
+    }
+  }
+
+  async function playUrlViaWebAudio(url, volume = VOICE_BOOST_GAIN, token = null) {
+    const ac = ensureContext();
+    if (!ac || !isHttpOrigin()) return false;
+    try {
+      let buf = decodedBufferCache.get(url);
+      if (!buf) {
+        const res = await fetch(url);
+        if (!res.ok) return false;
+        const arr = await res.arrayBuffer();
+        buf = await ac.decodeAudioData(arr);
+        decodedBufferCache.set(url, buf);
+      }
+      if (muted || (token !== null && token !== voiceRunToken)) return false;
+
+      const src = ac.createBufferSource();
+      const gain = ac.createGain();
+      gain.gain.value = volume;
+      src.buffer = buf;
+      src.connect(gain);
+      gain.connect(getOutputNode(ac));
+      activeBufferSource = src;
+      return await new Promise((resolve) => {
+        let done = false;
+        const finish = (ok) => {
+          if (done) return;
+          done = true;
+          if (activeBufferSource === src) activeBufferSource = null;
+          resolve(ok);
+        };
+        src.onended = () => finish(true);
+        src.start(0);
+      });
+    } catch {
+      return false;
+    }
+  }
+
+  async function playAudioUrl(url, volume = VOICE_BOOST_GAIN, slot = 'shout', token = null) {
+    if (muted || !url || (token !== null && token !== voiceRunToken)) return false;
+    if (slot === 'shout' && isHttpOrigin()) {
+      const ok = await playUrlViaWebAudio(url, volume, token);
+      if (ok) return true;
+      if (muted || (token !== null && token !== voiceRunToken)) return false;
+    }
+    return new Promise((resolve) => {
+      const audio = new Audio(url);
+      audio.volume = Math.max(0, Math.min(1, volume));
+      if (slot === 'shout') activeShoutAudio = audio;
+      else activeCommentaryAudio = audio;
+
+      let settled = false;
+      const done = (ok) => {
+        if (settled) return;
+        settled = true;
+        if (slot === 'shout' && activeShoutAudio === audio) activeShoutAudio = null;
+        if (slot === 'commentary' && activeCommentaryAudio === audio) activeCommentaryAudio = null;
+        resolve(ok);
+      };
+      audio.onended = () => done(true);
+      audio.onerror = () => done(false);
+      audio.play().catch(() => done(false));
+    });
+  }
+
+  // ==================== SEQUENTIAL VOICE QUEUE ENGINE ====================
+
+  function rememberVoiceId(id) {
+    if (!id) return;
+    lastPlayedVoiceId = id;
+    lastPlayedAtById.set(id, Date.now());
+    const idx = recentVoiceIds.indexOf(id);
+    if (idx !== -1) recentVoiceIds.splice(idx, 1);
+    recentVoiceIds.push(id);
+    if (recentVoiceIds.length > 14) recentVoiceIds.shift();
+  }
+
+  function getFileUrl(id, kind = 'shouts') {
+    const map = kind === 'samples' ? manifest.samples : manifest.shouts;
+    return map?.[id]?.url || null;
+  }
+
+  function clearVoiceQueue(stopCurrent = false) {
+    voiceQueue = [];
+    if (voiceGapTimer) {
+      clearTimeout(voiceGapTimer);
+      voiceGapTimer = null;
+    }
+    if (stopCurrent) {
+      voiceRunToken += 1;
+      voicePlaying = false;
+      setBgmDucking(false);
+      stopShoutAudio();
+      stopCommentaryAudio();
+      stopBrowserSpeech();
+    }
+  }
+
+  async function executeVoiceTask(task, token) {
+    if (muted || token !== voiceRunToken) return;
+
+    if (task.type === 'file') {
+      const url = getFileUrl(task.id, task.kind);
+      if (!url) return;
+      rememberVoiceId(task.id);
+      if (shoutListener && task.displayText) {
+        try {
+          shoutListener({ id: task.id, displayText: task.displayText }, true);
+        } catch {}
+      }
+      task.onStart?.();
+      await playAudioUrl(url, task.volume ?? VOICE_BOOST_GAIN, 'shout', token);
+      if (token === voiceRunToken) task.onEnd?.();
+      return;
     }
 
-    toggleMute() {
-      return this.setMuted(!this._muted);
+    if (task.type === 'tts') {
+      await runCommentaryTTS(task.text, task.options || {}, token);
+    }
+  }
+
+  function scheduleNextVoice() {
+    if (muted || voicePlaying || voiceQueue.length === 0) return;
+    if (voiceGapTimer) return;
+
+    const elapsedSinceLast = Date.now() - lastVoiceEndedAt;
+    const gapMs = Math.max(0, 150 - elapsedSinceLast);
+
+    voiceGapTimer = setTimeout(async () => {
+      voiceGapTimer = null;
+      if (muted || voicePlaying || voiceQueue.length === 0) return;
+
+      const task = voiceQueue.shift();
+      const token = voiceRunToken;
+      voicePlaying = true;
+      setBgmDucking(true);
+      try {
+        await executeVoiceTask(task, token);
+      } finally {
+        if (token === voiceRunToken) {
+          voicePlaying = false;
+          lastVoiceEndedAt = Date.now();
+          if (voiceQueue.length > 0 && !muted) {
+            scheduleNextVoice();
+          } else {
+            setBgmDucking(false);
+          }
+        }
+      }
+    }, gapMs);
+  }
+
+  /**
+   * Memasukkan audio suara ke antrean sekuensial.
+   * ATURAN KETAT: tidak pernah memotong audio yang sedang berbunyi!
+   * Audio baru selalu menunggu audio aktif selesai 100%, lalu langsung diputar berurutan.
+   */
+  function enqueueVoiceTask(task) {
+    if (muted) return false;
+    if (finishAudioLock && !task.bypassFinishLock) return false;
+    const priority = Number(task.priority ?? 1);
+
+    // Hindari memasukkan ID yang sama persis jika sudah ada di antrean atau baru saja diputar
+    if (task.id && voiceQueue.some((q) => q.id === task.id)) {
+      return false;
     }
 
-    isMuted() {
-      return this._muted;
+    // Priority 0 (sorakan heboh latar/ambient): hanya masuk bila tidak ada antrean sama sekali
+    if (priority === 0 && (voicePlaying || voiceQueue.length > 0)) {
+      return false;
     }
+
+    // Batasi antrean maksimal 2 item agar reaksi selalu segar mengikuti kondisi balapan terkini
+    if (voiceQueue.length >= 2) {
+      // Cari item berprioritas paling rendah di antrean untuk digantikan oleh event lebih penting
+      let lowestIdx = -1;
+      let lowestPrio = priority;
+      for (let i = 0; i < voiceQueue.length; i += 1) {
+        if ((voiceQueue[i].priority ?? 1) < lowestPrio) {
+          lowestPrio = voiceQueue[i].priority ?? 1;
+          lowestIdx = i;
+        }
+      }
+      if (lowestIdx === -1) return false;
+      voiceQueue.splice(lowestIdx, 1);
+    }
+
+    // Sisipkan secara stabil berdasarkan prioritas (prioritas lebih tinggi di depan, prioritas sama tetap urut FIFO!)
+    let insertIdx = voiceQueue.length;
+    for (let i = 0; i < voiceQueue.length; i += 1) {
+      if (priority > (voiceQueue[i].priority ?? 1)) {
+        insertIdx = i;
+        break;
+      }
+    }
+    voiceQueue.splice(insertIdx, 0, task);
+    if (task.type === 'file' && task.id) {
+      rememberVoiceId(task.id);
+    }
+
+    scheduleNextVoice();
+    return true;
+  }
+
+  async function runCommentaryTTS(text, options = {}, token) {
+    if (muted || !text || token !== voiceRunToken) return;
+
+    const catalog = PacuItiak.AudioCatalog;
+    const geminiText = options.raw
+      ? String(text).trim()
+      : catalog
+        ? catalog.normalizeMinangForTTS(text, 'gemini')
+        : String(text).trim();
+
+    if (!manifestLoaded && isHttpOrigin()) {
+      await refreshManifest();
+    }
+    if (token !== voiceRunToken) return;
+
+    const canUseServerTTS =
+      isHttpOrigin() &&
+      !options.forceBrowser &&
+      manifest.ttsMode &&
+      manifest.ttsMode !== 'browser-tts';
+
+    if (canUseServerTTS) {
+      const cacheKey = `${geminiText}|${options.voice || 'Fenrir'}|${options.style || ''}`;
+      let blobUrl = ttsBlobCache.get(cacheKey);
+      if (!blobUrl) {
+        options.onStatus?.({
+          engine: manifest.ttsMode,
+          state: 'loading',
+          message: `Menghasilkan suara ${manifest.ttsModel}...`
+        });
+        try {
+          const ctrl = new AbortController();
+          activeCommentaryAbort = ctrl;
+          const res = await fetch('/api/tts', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              text: geminiText,
+              voice: options.voice || 'Fenrir',
+              style:
+                options.style ||
+                'speaking loudly, rapidly, and enthusiastically like an excited Indonesian Minangkabau race commentator broadcasting live over an outdoor loudspeaker',
+              raw: true
+            }),
+            signal: ctrl.signal
+          });
+          activeCommentaryAbort = null;
+          if (!res.ok) throw new Error('TTS HTTP ' + res.status);
+          const blob = await res.blob();
+          blobUrl = URL.createObjectURL(blob);
+          ttsBlobCache.set(cacheKey, blobUrl);
+        } catch (err) {
+          activeCommentaryAbort = null;
+          if (err?.name === 'AbortError' || token !== voiceRunToken) return;
+          await speakWithBrowserTTS(text, options);
+          return;
+        }
+      }
+      if (token !== voiceRunToken) return;
+      options.onStatus?.({
+        engine: manifest.ttsMode,
+        state: 'playing',
+        voiceName: `${manifest.ttsModel} (${options.voice || 'Fenrir'})`,
+        normalizedText: geminiText
+      });
+      await playAudioUrl(blobUrl, 1.0, 'commentary', token);
+      if (token === voiceRunToken) {
+        options.onStatus?.({ engine: manifest.ttsMode, state: 'ended' });
+        options.onEnd?.();
+      }
+      return;
+    }
+
+    await speakWithBrowserTTS(text, options);
+  }
+
+  function pickFreshCandidate(pool, kind = 'shouts', opts = {}) {
+    if (!pool || pool.length === 0) return null;
+    // Prioritaskan item yang file audionya benar-benar tersedia
+    const withFiles = pool.filter((item) => Boolean(getFileUrl(item.id, kind)));
+    const base = withFiles.length > 0 ? withFiles : pool;
+    const now = Date.now();
+    const cooldownMs = Number.isFinite(opts.cooldownMs) ? opts.cooldownMs : VOICE_REPEAT_COOLDOWN_MS;
+    const recentWindow = recentVoiceIds.slice(-10);
+
+    // 1. Kandidat segar: tidak dalam daftar terbaru & melewati jeda anti-ulang
+    const fresh = base.filter((item) => {
+      if (recentWindow.includes(item.id)) return false;
+      const lastTs = lastPlayedAtById.get(item.id) || 0;
+      return now - lastTs >= cooldownMs;
+    });
+    if (fresh.length > 0) {
+      return fresh[Math.floor(Math.random() * fresh.length)];
+    }
+
+    // Jika kategori 1 item dilarang diulang terlalu cepat (mis. pickup tunggal), skip saja
+    if (opts.allowRepeat === false) {
+      return null;
+    }
+
+    // 2. Jika semua pernah diputar baru-baru ini, hindari ID yang baru saja berbunyi & pilih acak dari yang paling lama
+    const notImmediate = base.length > 1 ? base.filter((item) => item.id !== lastPlayedVoiceId) : base;
+    const sortedOldest = [...notImmediate].sort(
+      (a, b) => (lastPlayedAtById.get(a.id) || 0) - (lastPlayedAtById.get(b.id) || 0)
+    );
+    const halfCount = Math.max(1, Math.ceil(sortedOldest.length / 2));
+    const oldestSlice = sortedOldest.slice(0, halfCount);
+    return oldestSlice[Math.floor(Math.random() * oldestSlice.length)];
+  }
+
+  // ==================== PUBLIC API ====================
+
+  PacuItiak.Audio = {
+    createAudioEngine() {
+      return PacuItiak.Audio;
+    },
+
+    getDefaultAudio() {
+      return PacuItiak.Audio;
+    },
+
+    init() {
+      return Boolean(ensureContext());
+    },
+
+    unlock() {
+      ensureContext();
+      refreshBrowserVoices();
+      if (!manifestLoaded) {
+        refreshManifest().then(() => preloadBgmBuffer());
+      } else {
+        preloadBgmBuffer();
+      }
+    },
+
+    setMuted(nextMuted) {
+      muted = Boolean(nextMuted);
+      if (masterGain && ctx) {
+        masterGain.gain.setValueAtTime(muted ? 0 : masterVolume, ctx.currentTime);
+      }
+      if (muted) {
+        stopBgm();
+        clearVoiceQueue(true);
+      }
+      return muted;
+    },
 
     setVolume(vol) {
-      this._volume = clampNumber(vol, 0, 1, this._volume);
-      if (this._ctx && this._masterGain && !this._muted) {
-        this._masterGain.gain.setValueAtTime(this._volume, this._ctx.currentTime);
-      }
-      return this._volume;
-    }
-
-    _canPlay() {
-      if (this._destroyed || this._muted) return false;
-      return this.init() && Boolean(this._ctx && this._masterGain);
-    }
-
-    _createNoiseBuffer(durationSec) {
-      if (!this._ctx || typeof this._ctx.createBuffer !== 'function') return null;
-      const length = Math.max(1, Math.floor(this._ctx.sampleRate * durationSec));
-      const buffer = this._ctx.createBuffer(1, length, this._ctx.sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let i = 0; i < length; i += 1) {
-        data[i] = Math.random() * 2 - 1;
-      }
-      return buffer;
-    }
-
-    _playTone({
-      type = 'sine',
-      freqStart = 440,
-      freqEnd = null,
-      duration = 0.14,
-      delay = 0,
-      gain = 0.2,
-      attack = 0.008,
-    }) {
-      if (!this._canPlay()) return;
-      const now = this._ctx.currentTime + Math.max(0, delay);
-      const dur = Math.max(0.02, duration);
-      const peak = clampNumber(gain, 0.001, 0.8, 0.18);
-
-      const osc = this._ctx.createOscillator();
-      const env = this._ctx.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(Math.max(40, freqStart), now);
-      if (Number.isFinite(freqEnd) && freqEnd > 0) {
-        osc.frequency.exponentialRampToValueAtTime(Math.max(40, freqEnd), now + dur);
-      }
-
-      env.gain.setValueAtTime(0.0001, now);
-      env.gain.linearRampToValueAtTime(peak, now + Math.min(attack, dur * 0.45));
-      env.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-
-      osc.connect(env);
-      env.connect(this._masterGain);
-      osc.start(now);
-      osc.stop(now + dur + 0.015);
-    }
-
-    _playNoise({ duration = 0.12, delay = 0, gain = 0.14, filterType = 'bandpass', filterFreq = 900, q = 1.5 }) {
-      if (!this._canPlay() || !this._noiseBuffer) return;
-      const now = this._ctx.currentTime + Math.max(0, delay);
-      const dur = Math.max(0.02, duration);
-
-      const src = this._ctx.createBufferSource();
-      src.buffer = this._noiseBuffer;
-
-      const filter = this._ctx.createBiquadFilter();
-      filter.type = filterType;
-      filter.frequency.setValueAtTime(Math.max(80, filterFreq), now);
-      filter.Q.setValueAtTime(Math.max(0.1, q), now);
-
-      const env = this._ctx.createGain();
-      env.gain.setValueAtTime(0.0001, now);
-      env.gain.linearRampToValueAtTime(clampNumber(gain, 0.001, 0.7, 0.12), now + 0.012);
-      env.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-
-      src.connect(filter);
-      filter.connect(env);
-      env.connect(this._masterGain);
-      src.start(now);
-      src.stop(now + dur + 0.02);
-    }
-
-    /** Subtle rhythmic tick aligned with launch meter position. */
-    playLaunchTick(meterRatio) {
-      const ratio = clampNumber(meterRatio, 0, 1, 0.5);
-      const freq = 320 + ratio * 380;
-      this._playTone({ type: 'triangle', freqStart: freq, duration: 0.045, gain: 0.06 });
-    }
-
-    /** Pajoki throw whoosh + quality chime. */
-    playThrow(quality = 'good') {
-      const tier = quality === true ? 'perfect' : quality === false ? 'good' : quality;
-      this._playNoise({ duration: 0.18, gain: 0.18, filterType: 'bandpass', filterFreq: 680, q: 1.2 });
-      const chordMap = {
-        perfect: [523.25, 659.25, 783.99, 1046.5],
-        great: [523.25, 659.25, 783.99],
-        good: [440.0, 587.33],
-        weak: [329.63, 293.66],
-      };
-      const notes = chordMap[tier] || chordMap.good;
-      notes.forEach((freq, idx) => {
-        this._playTone({
-          type: tier === 'weak' ? 'triangle' : 'sine',
-          freqStart: freq,
-          duration: 0.15,
-          delay: idx * 0.055,
-          gain: 0.15,
-        });
-      });
-    }
-
-    /** Skill alias for throw release SFX. */
-    playLaunch(perfect = false) {
-      this.playThrow(perfect ? 'perfect' : 'good');
-    }
-
-    /** Playful Minang duck double-quack SFX. */
-    playQuack() {
-      this._playTone({ type: 'sawtooth', freqStart: 520, freqEnd: 340, duration: 0.075, gain: 0.12 });
-      this._playTone({ type: 'sawtooth', freqStart: 490, freqEnd: 310, duration: 0.085, delay: 0.095, gain: 0.11 });
-    }
-
-    /** Low double-beep warning when stamina < flapCost. */
-    playEmptyStamina() {
-      this._playTone({ type: 'triangle', freqStart: 220, freqEnd: 170, duration: 0.09, gain: 0.13 });
-      this._playTone({ type: 'triangle', freqStart: 190, freqEnd: 145, duration: 0.1, delay: 0.1, gain: 0.12 });
-    }
-
-    /** Talempong cue when race clock begins. */
-    playRaceStart() {
-      [523.25, 659.25, 783.99, 1046.5].forEach((freq, idx) => {
-        this._playTone({
-          type: idx === 3 ? 'triangle' : 'sine',
-          freqStart: freq,
-          duration: idx === 3 ? 0.28 : 0.12,
-          delay: idx * 0.065,
-          gain: 0.18,
-        });
-      });
-    }
-
-    /** Wing flap burst + light duck harmonic. */
-    playFlap(flapsRemaining = 1, maxFlaps = 8) {
-      const safeMax = Math.max(1, Number(maxFlaps) || 8);
-      const ratio = clampNumber(flapsRemaining / safeMax, 0, 1, 0.5);
-      this._playNoise({ duration: 0.09, gain: 0.14, filterType: 'lowpass', filterFreq: 950, q: 1.0 });
-      this._playTone({
-        type: 'triangle',
-        freqStart: 360 + ratio * 150,
-        freqEnd: 520 + ratio * 160,
-        duration: 0.085,
-        gain: 0.13,
-      });
-    }
-
-    /** Fiery red chili turbo-pickup ping. */
-    playChili() {
-      this._playTone({ type: 'triangle', freqStart: 587.33, freqEnd: 987.77, duration: 0.14, gain: 0.16 });
-      this._playTone({ type: 'sine', freqStart: 880.0, duration: 0.12, delay: 0.05, gain: 0.13 });
-    }
-
-    /** Golden Padi Emas stamina recovery chime. */
-    playPadi() {
-      [659.25, 783.99, 1046.5].forEach((freq, idx) => {
-        this._playTone({ type: 'sine', freqStart: freq, duration: 0.11, delay: idx * 0.045, gain: 0.15 });
-      });
-    }
-
-    /** Upward thermal updraft whoosh + lift sweep. */
-    playUpdraft() {
-      this._playNoise({ duration: 0.22, gain: 0.13, filterType: 'bandpass', filterFreq: 1100, q: 2.2 });
-      this._playTone({ type: 'sine', freqStart: 440, freqEnd: 880, duration: 0.22, gain: 0.15 });
-    }
-
-    /** Pickup SFX router ('padi' | 'updraft' | 'chili'). */
-    playPickup(type = 'padi') {
-      if (type === 'updraft') {
-        this.playUpdraft();
-      } else if (type === 'chili') {
-        this.playChili();
-      } else {
-        this.playPadi();
-      }
-    }
-
-    /** Bright zip-chime for near-miss bonus or shield knock-out. */
-    playNearMiss() {
-      this._playTone({ type: 'sine', freqStart: 783.99, freqEnd: 1174.66, duration: 0.13, gain: 0.14 });
-      this._playTone({ type: 'triangle', freqStart: 1046.5, duration: 0.11, delay: 0.04, gain: 0.12 });
-    }
-
-    /** Distinct turbo activation signature per effect ('speed' | 'shield' | 'lift'). */
-    playTurbo(effect = 'speed') {
-      if (effect === 'shield') {
-        [392.0, 523.25, 783.99].forEach((freq, idx) => {
-          this._playTone({ type: 'triangle', freqStart: freq, duration: 0.24, delay: idx * 0.05, gain: 0.17 });
-        });
-        return;
-      }
-      if (effect === 'lift') {
-        this._playNoise({ duration: 0.26, gain: 0.16, filterType: 'highpass', filterFreq: 750, q: 1.4 });
-        this._playTone({ type: 'sine', freqStart: 440, freqEnd: 1046.5, duration: 0.28, gain: 0.18 });
-        return;
-      }
-      this._playNoise({ duration: 0.24, gain: 0.17, filterType: 'bandpass', filterFreq: 1300, q: 1.6 });
-      this._playTone({ type: 'sawtooth', freqStart: 280, freqEnd: 860, duration: 0.24, gain: 0.14 });
-    }
-
-    /** Comic obstacle impact for 1.0s stun. */
-    playHit() {
-      this._playNoise({ duration: 0.16, gain: 0.22, filterType: 'lowpass', filterFreq: 650, q: 1.1 });
-      this._playTone({ type: 'sawtooth', freqStart: 240, freqEnd: 95, duration: 0.22, gain: 0.2 });
-      this._playTone({ type: 'sine', freqStart: 420, freqEnd: 290, duration: 0.16, delay: 0.08, gain: 0.12 });
-    }
-
-    /** Skill alias for obstacle bonk SFX. */
-    playBonk() {
-      this.playHit();
-    }
-
-    /** Crisp metallic talempong deflection when shield Turbo blocks an obstacle. */
-    playShieldBlock() {
-      this._playNoise({ duration: 0.08, gain: 0.12, filterType: 'highpass', filterFreq: 1600, q: 2.0 });
-      this._playTone({ type: 'triangle', freqStart: 587.33, freqEnd: 783.99, duration: 0.14, gain: 0.18 });
-      this._playTone({ type: 'sine', freqStart: 880.0, duration: 0.18, delay: 0.03, gain: 0.14 });
-    }
-
-    /** Splash & descending cadence when eliminated into the sawah. */
-    playEliminated() {
-      this._playNoise({ duration: 0.34, gain: 0.24, filterType: 'lowpass', filterFreq: 520, q: 0.9 });
-      [392.0, 329.63, 293.66, 196.0].forEach((freq, idx) => {
-        this._playTone({ type: 'triangle', freqStart: freq, duration: 0.17, delay: idx * 0.09, gain: 0.16 });
-      });
-    }
-
-    /** Celebratory talempong fanfare on crossing the Marawa finish gate. */
-    playFinish(wonOrRank = 1) {
-      const isWinner = typeof wonOrRank === 'boolean' ? wonOrRank : Number(wonOrRank) === 1;
-      const melody = isWinner
-        ? [523.25, 659.25, 783.99, 1046.5, 880.0, 1046.5]
-        : [523.25, 587.33, 659.25, 783.99];
-      melody.forEach((freq, idx) => {
-        this._playTone({
-          type: idx === melody.length - 1 ? 'triangle' : 'sine',
-          freqStart: freq,
-          duration: idx === melody.length - 1 ? 0.36 : 0.14,
-          delay: idx * 0.085,
-          gain: 0.18,
-        });
-      });
-    }
-
-    /** Gentle Minang pentatonic talempong loop during racing. */
-    startBGM() {
-      if (this._destroyed || this._muted || this._bgmTimer !== null) return;
-      if (!this.init()) return;
-
-      const setTimer =
-        this._scope && typeof this._scope.setInterval === 'function'
-          ? this._scope.setInterval.bind(this._scope)
-          : typeof setInterval === 'function'
-            ? setInterval
-            : null;
-      if (!setTimer) return;
-
-      const pattern = [5, 6, 7, 8, 7, 6, 5, 3];
-      this._bgmTimer = setTimer(() => {
-        if (!this._canPlay()) return;
-        const noteIndex = pattern[this._bgmStep % pattern.length];
-        const freq = TALEMPONG_NOTES[noteIndex] || 523.25;
-        this._playTone({ type: 'sine', freqStart: freq, duration: 0.16, gain: 0.045 });
-        if (this._bgmStep % 4 === 0) {
-          this._playTone({ type: 'triangle', freqStart: freq * 0.5, duration: 0.22, gain: 0.035 });
+      const n = Number(vol);
+      if (Number.isFinite(n)) {
+        masterVolume = Math.max(0, Math.min(1, n));
+        if (masterGain && ctx && !muted) {
+          masterGain.gain.setValueAtTime(masterVolume, ctx.currentTime);
         }
-        this._bgmStep += 1;
-      }, 260);
-    }
+      }
+      return masterVolume;
+    },
+
+    setPaused(isPaused) {
+      if (ctx) {
+        if (isPaused && ctx.state === 'running') {
+          ctx.suspend().catch(() => {});
+        } else if (!isPaused && ctx.state === 'suspended' && !muted) {
+          ctx.resume().catch(() => {});
+        }
+      }
+      if (bgmAudioEl) {
+        if (isPaused) bgmAudioEl.pause();
+        else if (!muted) bgmAudioEl.play().catch(() => {});
+      }
+    },
+
+    refreshManifest,
+
+    getManifest() {
+      return manifest;
+    },
+
+    setShoutListener(fn) {
+      shoutListener = typeof fn === 'function' ? fn : null;
+    },
+
+    isVoiceBusy() {
+      return voicePlaying || voiceQueue.length > 0;
+    },
+
+    clearVoiceQueue,
+
+    isMuted() {
+      return muted;
+    },
+
+    toggleMute() {
+      return PacuItiak.Audio.setMuted(!muted);
+    },
+
+    startBGM() {
+      return PacuItiak.Audio.startRaceBgm();
+    },
 
     stopBGM() {
-      if (this._bgmTimer !== null) {
-        const clearTimer =
-          this._scope && typeof this._scope.clearInterval === 'function'
-            ? this._scope.clearInterval.bind(this._scope)
-            : typeof clearInterval === 'function'
-              ? clearInterval
-              : null;
-        if (clearTimer) {
-          clearTimer(this._bgmTimer);
-        }
-        this._bgmTimer = null;
-      }
-    }
+      return PacuItiak.Audio.stopRaceBgm();
+    },
+
+    playLaunchTick(meterRatio) {
+      const r = Math.max(0, Math.min(1, Number(meterRatio) || 0.5));
+      tone(320 + r * 360, 0.045, 'triangle', 0.055);
+    },
+
+    playThrow(quality) {
+      return PacuItiak.Audio.playLaunch(quality === 'perfect' || quality === true);
+    },
+
+    playRaceStart() {
+      PacuItiak.Audio.playGongAccent();
+    },
+
+    playEmptyStamina() {
+      tone(220, 0.09, 'triangle', 0.1, 170);
+      tone(190, 0.1, 'triangle', 0.09, 145, 0.1);
+    },
+
+    playPickup(type = 'padi') {
+      if (type === 'updraft') PacuItiak.Audio.playUpdraft();
+      else if (type === 'chili') PacuItiak.Audio.playChili();
+      else PacuItiak.Audio.playPadi();
+    },
+
+    playShieldBlock() {
+      tone(587.33, 0.14, 'triangle', 0.13, 783.99);
+      tone(880, 0.18, 'sine', 0.11, null, 0.03);
+      playCrowdBurst('cheer');
+    },
+
+    playHit() {
+      return PacuItiak.Audio.playBonk();
+    },
+
+    playEliminated() {
+      [392, 329.63, 293.66, 196].forEach((n, idx) => tone(n, 0.17, 'triangle', 0.11, null, idx * 0.09));
+      playCrowdBurst('bonk');
+    },
 
     destroy() {
-      this.stopBGM();
-      this._destroyed = true;
-      if (this._ctx && typeof this._ctx.close === 'function') {
+      stopBgm();
+      clearVoiceQueue(true);
+    },
+
+    _getDebugState() {
+      return {
+        muted,
+        masterVolume,
+        ctxState: ctx ? ctx.state : 'none',
+        manifestLoaded,
+        bgmAvailable: Boolean(manifest.bgm && manifest.bgm.available),
+        bgmUrl: (manifest.bgm && manifest.bgm.url) || null,
+        bgmPlayingCustom,
+        bgmStarting,
+        bgmDucked,
+        bgmConfig: getActiveBgmConfig(),
+        bgmSynthActive: Boolean(bgmTimer),
+        bgmBoosted,
+        finishAudioLock,
+        lastPlayedVoiceId,
+        lastPlayedFinishId,
+        recentVoiceIds: [...recentVoiceIds],
+        shoutCount: Object.keys(manifest.shouts || {}).length,
+        sampleCount: Object.keys(manifest.samples || {}).length,
+        voicePlaying,
+        voiceQueueLen: voiceQueue.length,
+      };
+    },
+
+    resetRaceAudioState() {
+      finishAudioLock = false;
+      bgmBoosted = false;
+      clearVoiceQueue(true);
+    },
+
+    startRaceBgm() {
+      finishAudioLock = false;
+      if ((bgmPlayingCustom || bgmStarting) && !muted) {
+        if (ctx && ctx.state === 'suspended') {
+          ctx.resume().catch(() => {});
+        }
+        return;
+      }
+      bgmStep = 0;
+      bgmBoosted = false;
+      startBgm();
+    },
+
+    previewCustomBgm(overrideConfig = null) {
+      bgmBoosted = false;
+      return startCustomBgm(overrideConfig);
+    },
+
+    setRaceBgmBoost(active) {
+      const next = Boolean(active);
+      if (bgmBoosted === next) return;
+      bgmBoosted = next;
+      applyBgmRate();
+    },
+
+    startCutsceneBgm() {
+      startCutsceneBgmLoop();
+    },
+
+    stopRaceBgm() {
+      stopBgm();
+    },
+
+    playHarvestCheer() {
+      playHarvestCheerSynth();
+    },
+
+    playCrowdRoar(mood = 'cheer') {
+      playCrowdBurst(mood);
+    },
+
+    playGongAccent() {
+      tone(196, 0.5, 'sine', 0.22, 180);
+      tone(392, 0.34, 'triangle', 0.12, 370);
+    },
+
+    getRecordingAudioStream() {
+      ensureContext();
+      return recordDest ? recordDest.stream : null;
+    },
+
+    playQuack() {
+      tone(460, 0.09, 'sawtooth', 0.055, 310);
+      tone(430, 0.08, 'sawtooth', 0.045, 290, 0.08);
+    },
+
+    playFlap() {
+      tone(210, 0.08, 'sine', 0.05, 360);
+    },
+
+    playLaunch(perfect) {
+      if (perfect) {
+        tone(523.25, 0.12, 'triangle', 0.09);
+        tone(659.25, 0.14, 'triangle', 0.09, null, 0.08);
+        tone(1046.5, 0.25, 'triangle', 0.1, null, 0.16);
+        playCrowdBurst('cheer');
+      } else {
+        tone(392, 0.15, 'triangle', 0.07, 520);
+      }
+    },
+
+    playChili() {
+      tone(660, 0.1, 'square', 0.045, 990);
+      tone(990, 0.14, 'triangle', 0.06, 1320, 0.06);
+    },
+
+    playPadi() {
+      tone(523.25, 0.11, 'sine', 0.07);
+      tone(659.25, 0.15, 'sine', 0.07, null, 0.07);
+    },
+
+    playUpdraft() {
+      tone(320, 0.25, 'sine', 0.06, 760);
+    },
+
+    playTurbo() {
+      tone(220, 0.35, 'sawtooth', 0.065, 880);
+      tone(440, 0.35, 'triangle', 0.06, 1180, 0.05);
+      playCrowdBurst('cheer');
+    },
+
+    playNearMiss() {
+      tone(784, 0.09, 'triangle', 0.07, 1046);
+    },
+
+    playBonk() {
+      tone(175, 0.22, 'sawtooth', 0.09, 65);
+      playCrowdBurst('bonk');
+    },
+
+    playFinish(won) {
+      const notes = won ? [523.25, 659.25, 783.99, 1046.5] : [440, 523.25, 587.33];
+      notes.forEach((n, idx) => tone(n, 0.22, 'triangle', 0.085, null, idx * 0.11));
+      playCrowdBurst(won ? 'win' : 'lose');
+    },
+
+    /**
+     * Hentikan SEMUA audio lain (BGM + antrean + suara aktif) dan putar HANYA SATU audio finish.
+     * Mengunci antrean suara in-game sampai balapan berikutnya dimulai agar tidak pernah menumpuk.
+     */
+    playExclusiveFinishAudio(outcome = 'win') {
+      bgmBoosted = false;
+      stopCustomBgm(60, true);
+      if (bgmTimer) {
+        clearInterval(bgmTimer);
+        bgmTimer = null;
+      }
+      clearVoiceQueue(true);
+      finishAudioLock = true;
+      if (muted) return null;
+
+      const catalog = PacuItiak.AudioCatalog;
+      const candidates =
+        outcome === 'win'
+          ? [
+              { id: 'manang_juara', kind: 'shouts' },
+              { id: 'komentator_juara1', kind: 'samples' },
+            ]
+          : outcome === 'eliminated'
+            ? [
+                { id: 'komentator_nabrak', kind: 'samples' },
+                { id: 'itiak_lado_mudo', kind: 'shouts' },
+              ]
+            : [
+                { id: 'kalah_kuali', kind: 'shouts' },
+                { id: 'komentator_podium2', kind: 'samples' },
+              ];
+
+      const available = candidates.filter((c) => Boolean(getFileUrl(c.id, c.kind)));
+      if (available.length === 0) {
+        if (outcome === 'eliminated') PacuItiak.Audio.playEliminated();
+        else PacuItiak.Audio.playFinish(outcome === 'win');
+        return null;
+      }
+
+      const freshFinish = available.length > 1
+        ? available.filter((c) => c.id !== lastPlayedFinishId)
+        : available;
+      const pickPool = freshFinish.length > 0 ? freshFinish : available;
+      const chosen = pickPool[Math.floor(Math.random() * pickPool.length)];
+      lastPlayedFinishId = chosen.id;
+
+      const item = chosen.kind === 'samples'
+        ? catalog?.findSampleById(chosen.id)
+        : catalog?.findShoutById(chosen.id);
+
+      enqueueVoiceTask({
+        type: 'file',
+        kind: chosen.kind,
+        id: chosen.id,
+        displayText: item?.displayText || item?.label || '',
+        priority: 4,
+        volume: 1.85,
+        bypassFinishLock: true,
+      });
+      return chosen;
+    },
+
+    /**
+     * Memasukkan teriakan situasional ke antrean sekuensial (selesai satu-satu, tidak pernah bentrok!).
+     */
+    playCrowdShout(category, opts = {}) {
+      if (finishAudioLock && !opts.bypassFinishLock) return null;
+      const catalog = PacuItiak.AudioCatalog;
+      if (!catalog) return null;
+
+      const pool = catalog.getShoutsByCategory(category);
+      const chosen = pickFreshCandidate(pool, 'shouts', {
+        cooldownMs: opts.cooldownMs,
+        allowRepeat: opts.allowRepeat,
+      });
+      if (!chosen) return null;
+
+      const prio =
+        typeof opts.priority === 'number'
+          ? opts.priority
+          : opts.priority === 'critical'
+            ? 3
+            : opts.priority === 'high'
+              ? 2
+              : opts.priority === 'ambient'
+                ? 0
+                : 1;
+
+      const hasFile = Boolean(getFileUrl(chosen.id, 'shouts'));
+      if (hasFile && !muted) {
+        enqueueVoiceTask({
+          type: 'file',
+          kind: 'shouts',
+          id: chosen.id,
+          displayText: chosen.displayText,
+          priority: prio,
+          bypassFinishLock: Boolean(opts.bypassFinishLock),
+        });
+      } else if (shoutListener && (!voicePlaying || prio >= 2)) {
         try {
-          const p = this._ctx.close();
-          if (p && typeof p.catch === 'function') p.catch(() => {});
-        } catch {
-          // Ignore close failures
+          shoutListener(chosen, false);
+        } catch {}
+      }
+      return chosen;
+    },
+
+    /**
+     * Memasukkan 1 klip audio spesifik (dari shouts/ atau samples/) ke antrean sekuensial.
+     * Gunakan opts.immediate = true HANYA di Studio Audio untuk tes klik manual.
+     */
+    enqueueClip(id, kind = 'shouts', opts = {}) {
+      if (finishAudioLock && !opts.immediate && !opts.bypassFinishLock) return false;
+      const catalog = PacuItiak.AudioCatalog;
+      const item = kind === 'samples' ? catalog?.findSampleById(id) : catalog?.findShoutById(id);
+      const url = getFileUrl(id, kind);
+      if (!url) return false;
+
+      if (opts.immediate) {
+        finishAudioLock = false;
+        clearVoiceQueue(true);
+      }
+
+      return enqueueVoiceTask({
+        type: 'file',
+        kind,
+        id,
+        displayText: opts.displayText || item?.displayText || item?.label || '',
+        priority: opts.priority ?? 2,
+        onStart: opts.onStart,
+        onEnd: opts.onEnd,
+        bypassFinishLock: Boolean(opts.immediate || opts.bypassFinishLock),
+      });
+    },
+
+    /**
+     * Komentator heboh & acak sepanjang lomba — selalu variasi tinggi (anti-spam/anti-ulang),
+     * menyesuaikan peringkat, kecepatan & jarak, dan TIDAK PERNAH memutar audio khusus
+     * makan lado (`pacah_samba_lado`), tabrakan (`tasangkuik`), atau finish.
+     */
+    enqueueAmbientRaceShout(raceState = {}) {
+      if (muted || finishAudioLock || this.isVoiceBusy()) return null;
+      const catalog = PacuItiak.AudioCatalog;
+      if (!catalog) return null;
+
+      const { rank = 2, speedKmh = 90, distM = 200, phase = 'racing' } = raceState;
+
+      let candidateIds = [];
+      if (phase === 'launching') {
+        candidateIds = ['taruih', 'capek', 'mantab', 'launch_itu_nyo', 'launch_rancak_lemparan'];
+      } else if (distM >= 720) {
+        candidateIds = [
+          'sangenek_lai', 'taruih', 'capek', 'kancang_bana', 'mantab',
+          'babayo_itiak_den', 'indak_ado_lawan', 'leyak_itiak_ang',
+          'ondeh_pasawat', 'tingga_balakang', 'sagiko_se_nyo'
+        ];
+      } else if (rank === 1) {
+        candidateIds = [
+          'mantab', 'kancang_bana', 'indak_ado_lawan', 'babayo_itiak_den',
+          'leyak_itiak_ang', 'sagiko_se_nyo', 'tingga_balakang', 'ma_itiak_ang',
+          'ondeh_pasawat', 'taruih', 'launch_rancak_lemparan', 'capek'
+        ];
+      } else if (speedKmh >= 106) {
+        candidateIds = [
+          'ondeh_pasawat', 'kancang_bana', 'babayo_itiak_den', 'mantab',
+          'taruih', 'capek', 'leyak_itiak_ang', 'sagiko_se_nyo',
+          'indak_ado_lawan', 'launch_itu_nyo', 'ma_itiak_ang'
+        ];
+      } else {
+        candidateIds = [
+          'taruih', 'capek', 'kancang_bana', 'mantab', 'launch_itu_nyo',
+          'launch_rancak_lemparan', 'babayo_itiak_den', 'leyak_itiak_ang',
+          'sagiko_se_nyo', 'tingga_balakang', 'ma_itiak_ang', 'ondeh_pasawat',
+          'indak_ado_lawan'
+        ];
+      }
+
+      const pool = candidateIds
+        .map((id) => catalog.findShoutById(id))
+        .filter((item) => item && Boolean(getFileUrl(item.id, 'shouts')));
+
+      const chosen = pickFreshCandidate(pool, 'shouts', { cooldownMs: 20000 });
+      if (!chosen) return null;
+
+      enqueueVoiceTask({
+        type: 'file',
+        kind: 'shouts',
+        id: chosen.id,
+        displayText: chosen.displayText,
+        priority: 0
+      });
+      return chosen;
+    },
+
+    // Dipakai oleh Studio Audio & Cutscene untuk memutar 1 file langsung
+    playShoutById(id, kind = 'shouts', opts = {}) {
+      const url = getFileUrl(id, kind);
+      if (!url) return Promise.resolve(false);
+      if (opts.queued) {
+        return Promise.resolve(this.enqueueClip(id, kind, opts));
+      }
+      clearVoiceQueue(true);
+      const token = voiceRunToken;
+      voicePlaying = true;
+      setBgmDucking(true);
+      return playAudioUrl(url, VOICE_BOOST_GAIN, 'shout', token).finally(() => {
+        if (token === voiceRunToken) {
+          voicePlaying = false;
+          lastVoiceEndedAt = Date.now();
+          setBgmDucking(false);
+        }
+      });
+    },
+
+    /**
+     * Membacakan komentar Uda Komentator AI.
+     * - Jika `options.queued === true`: menunggu suara sebelumnya selesai 100% (tidak bentrok!).
+     * - Jika `options.queued !== true` (klik manual tombol Bacakan Suara / Studio Audio): langsung putar.
+     */
+    async speakCommentary(text, options = {}) {
+      if (muted || !text) return;
+      if (options.queued) {
+        enqueueVoiceTask({
+          type: 'tts',
+          text,
+          options,
+          priority: options.priority ?? 3
+        });
+        return;
+      }
+      clearVoiceQueue(true);
+      const token = voiceRunToken;
+      voicePlaying = true;
+      setBgmDucking(true);
+      try {
+        await runCommentaryTTS(text, options, token);
+      } finally {
+        if (token === voiceRunToken) {
+          voicePlaying = false;
+          lastVoiceEndedAt = Date.now();
+          if (voiceQueue.length > 0 && !muted) {
+            scheduleNextVoice();
+          } else {
+            setBgmDucking(false);
+          }
         }
       }
-      this._ctx = null;
-      this._masterGain = null;
-    }
-  }
+    },
 
-  let defaultEngine = null;
+    listBrowserVoices() {
+      return refreshBrowserVoices().map((v) => ({
+        name: v.name,
+        lang: v.lang,
+        voiceURI: v.voiceURI,
+        localService: v.localService,
+        score: scoreVoice(v)
+      }));
+    },
 
-  function getDefaultAudio() {
-    if (!defaultEngine || defaultEngine._destroyed) {
-      defaultEngine = new AudioEngine();
-    }
-    return defaultEngine;
-  }
+    getVoiceStatus() {
+      const best = pickBestIndonesianVoice();
+      return {
+        ttsMode: manifest.ttsMode,
+        ttsModel: manifest.ttsModel,
+        shoutFileCount: Object.keys(manifest.shouts || {}).length,
+        sampleFileCount: Object.keys(manifest.samples || {}).length,
+        bestBrowserVoice: best.voice ? `${best.voice.name} (${best.voice.lang})` : null,
+        hasBrowserIndonesianVoice: Boolean(best.voice)
+      };
+    },
 
-  function createAudioEngine(options = {}) {
-    const hasCustomOptions = options && typeof options === 'object' && Object.keys(options).length > 0;
-    if (!hasCustomOptions) {
-      return getDefaultAudio();
+    stopSpeaking() {
+      clearVoiceQueue(true);
     }
-    const instance = new AudioEngine(options);
-    if (!defaultEngine || defaultEngine._destroyed) {
-      defaultEngine = instance;
-    }
-    return instance;
-  }
-
-  const staticApi = {
-    AudioEngine,
-    createAudioEngine,
-    getDefaultAudio,
-    TALEMPONG_NOTES,
   };
 
-  [
-    'init',
-    'unlock',
-    'setMuted',
-    'toggleMute',
-    'isMuted',
-    'setVolume',
-    'playLaunchTick',
-    'playThrow',
-    'playLaunch',
-    'playQuack',
-    'playEmptyStamina',
-    'playRaceStart',
-    'playFlap',
-    'playChili',
-    'playPadi',
-    'playUpdraft',
-    'playPickup',
-    'playNearMiss',
-    'playTurbo',
-    'playHit',
-    'playBonk',
-    'playShieldBlock',
-    'playEliminated',
-    'playFinish',
-    'startBGM',
-    'stopBGM',
-    'destroy',
-  ].forEach((methodName) => {
-    staticApi[methodName] = (...args) => getDefaultAudio()[methodName](...args);
-  });
+  if (typeof module === 'object' && module && module.exports) {
+    module.exports = PacuItiak.Audio;
+  }
 
-  return staticApi;
-});
+  if (global && typeof global.addEventListener === 'function') {
+    global.addEventListener('DOMContentLoaded', () => {
+      refreshManifest().then(() => preloadBgmBuffer());
+      refreshBrowserVoices();
+    });
+  }
+})(typeof window !== 'undefined' ? window : globalThis);

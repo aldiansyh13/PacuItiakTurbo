@@ -182,6 +182,7 @@
       btnStartRace: $('btn-start-race'),
 
       raceCanvas: $('race-canvas'),
+      crowdShoutPill: $('crowd-shout-pill'),
       hudRank: $('hud-rank'),
       hudDuckName: $('hud-duck-name'),
       hudWeather: $('hud-weather'),
@@ -275,6 +276,25 @@
         ? PacuItiak.Audio.createAudioEngine()
         : null);
 
+    if (audio && typeof audio.setVolume === 'function') {
+      audio.setVolume(1.0);
+    }
+
+    function ensureAudioUnlocked() {
+      if (!audio) return;
+      if (typeof audio.unlock === 'function') audio.unlock();
+      if (typeof audio.setVolume === 'function') audio.setVolume(1.0);
+    }
+
+    function playAudioSafe(method, ...args) {
+      if (!audio || typeof audio[method] !== 'function') return;
+      try {
+        audio[method](...args);
+      } catch {
+        // Ignore audio errors in headless environments
+      }
+    }
+
     const state = {
       activeScreen: 'prep',
       activeModal: null,
@@ -297,6 +317,8 @@
       turboListening: false,
       lastTouchFlapTs: 0,
       lastTouchTurboTs: 0,
+      lastLaunchTickTs: 0,
+      shoutHideTimer: null,
     };
 
     function getStorage() {
@@ -423,8 +445,13 @@
       }
       if (screenName !== 'race') {
         stopTurboVoice();
+        if (els.crowdShoutPill) els.crowdShoutPill.hidden = true;
         if (state.engine) {
           state.engine.stop();
+        }
+        playAudioSafe('stopRaceBgm');
+        if (screenName === 'prep') {
+          playAudioSafe('clearVoiceQueue', true);
         }
       }
       if (screenName !== 'prep') {
@@ -523,7 +550,11 @@
       const duckName = els.inputDuckName ? els.inputDuckName.value.trim() : '';
       const playerName = els.inputPlayerName ? els.inputPlayerName.value.trim() : 'Pajoki Kamu';
 
+<<<<<<< HEAD
       if (audio && typeof audio.unlock === 'function') audio.unlock();
+=======
+      ensureAudioUnlocked();
+>>>>>>> mifta
       state.isRaciking = true;
       if (els.btnRacik) {
         els.btnRacik.disabled = true;
@@ -535,6 +566,7 @@
         const res = await aiClient.racikItiak({ recipe, duckName, playerName });
         res.playerName = playerName || 'Pajoki Kamu';
         renderProfilePreview(res);
+        playAudioSafe('playPadi');
         const latency = res.meta && Number.isFinite(res.meta.latencyMs) ? ` (${res.meta.latencyMs}ms)` : '';
         const statTotal = res.meta && Number.isFinite(res.meta.statTotal) ? res.meta.statTotal : null;
         const isBadRecipe = res.recipeQuality === 'invalid' || (statTotal !== null && statTotal <= 10);
@@ -604,6 +636,11 @@
       if (els.hudPhaseBanner) {
         if (snapshot.phase === 'launching') {
           els.hudPhaseBanner.textContent = 'Tekan SPASI / Tap LEMPAR di zona emas untuk lemparan sempurna!';
+          const nowTs = Date.now();
+          if (nowTs - state.lastLaunchTickTs >= 240) {
+            state.lastLaunchTickTs = nowTs;
+            playAudioSafe('playLaunchTick', snapshot.launchMeter);
+          }
         } else if (snapshot.phase === 'throwing') {
           els.hudPhaseBanner.textContent = `Lemparan ${String(snapshot.launchQuality || 'good').toUpperCase()}! Itiak meluncur...`;
         } else if (snapshot.phase === 'racing') {
@@ -632,7 +669,13 @@
         return false;
       }
 
-      if (audio) audio.unlock();
+      ensureAudioUnlocked();
+      if (audio && typeof audio.resetRaceAudioState === 'function') {
+        audio.resetRaceAudioState();
+      } else {
+        playAudioSafe('clearVoiceQueue', true);
+        playAudioSafe('setRaceBgmBoost', false);
+      }
 
       const profile = state.currentProfile || (PacuItiak.AIClient && PacuItiak.AIClient.FALLBACK_RACIK);
       const playerName = (els.inputPlayerName && els.inputPlayerName.value.trim()) || 'Pajoki Kamu';
@@ -675,6 +718,9 @@
       updateRaceHud(state.engine.getSnapshot());
       state.engine.render();
       state.engine.start();
+      playAudioSafe('playRaceStart');
+      playAudioSafe('startRaceBgm');
+      playAudioSafe('playCrowdShout', 'launch_countdown', { priority: 'high' });
       return true;
     }
 
@@ -959,6 +1005,8 @@
       }
 
       renderLeaderboardList(els.podiumLeaderboard, entries, highlightId);
+      // Audio finish tunggal sudah diputar eksklusif saat melewati garis finis / tereliminasi
+      // (tidak menumpuk klip tambahan di podium)
     }
 
     // ----------------------------------------------------------------------
@@ -1458,7 +1506,7 @@
       } else if (now - state.lastTouchFlapTs < 280) {
         return false;
       }
-      if (audio) audio.unlock();
+      ensureAudioUnlocked();
       const res = state.engine.handlePrimaryInput();
       if (res && res.ok) {
         updateRaceHud(state.engine.getSnapshot());
@@ -1474,7 +1522,7 @@
       } else if (now - state.lastTouchTurboTs < 280) {
         return false;
       }
-      if (audio) audio.unlock();
+      ensureAudioUnlocked();
       const res = state.engine.activateTurbo();
       if (res && res.ok) {
         updateRaceHud(state.engine.getSnapshot());
@@ -1560,7 +1608,35 @@
           if (!audio) return;
           const muted = audio.toggleMute();
           els.btnMute.textContent = muted ? '🔇' : '🔊';
+          els.btnMute.title = muted ? 'Suara Mati — Klik untuk Aktifkan' : 'Suara Aktif — Klik untuk Mute';
+          if (!muted) {
+            ensureAudioUnlocked();
+            playAudioSafe('playQuack');
+            if (state.activeScreen === 'race') {
+              playAudioSafe('startRaceBgm');
+            }
+          }
         });
+      }
+
+      if (audio && typeof audio.setShoutListener === 'function') {
+        audio.setShoutListener((shout, hasRealAudio) => {
+          if (!els.crowdShoutPill || state.activeScreen !== 'race' || !shout || !shout.displayText) return;
+          els.crowdShoutPill.textContent = `${hasRealAudio ? '📣' : '💬'} "${shout.displayText}"`;
+          els.crowdShoutPill.hidden = false;
+          if (state.shoutHideTimer) clearTimeout(state.shoutHideTimer);
+          state.shoutHideTimer = setTimeout(() => {
+            if (els.crowdShoutPill) els.crowdShoutPill.hidden = true;
+            state.shoutHideTimer = null;
+          }, 2800);
+        });
+      }
+
+      // Pastikan Web Audio AudioContext langsung terbuka pada interaksi pertama di halaman
+      if (scope && typeof scope.addEventListener === 'function') {
+        const unlockOnGesture = () => ensureAudioUnlocked();
+        scope.addEventListener('pointerdown', unlockOnGesture, { once: true, passive: true });
+        scope.addEventListener('keydown', unlockOnGesture, { once: true });
       }
 
       // Modal triggers

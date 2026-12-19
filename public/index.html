@@ -234,6 +234,7 @@
       <!-- KANVAS 1280x720 + BANNER FASE -->
       <div class="canvas-stage">
         <canvas id="race-canvas" width="1280" height="720" aria-label="Arena Pacu Itiak Payakumbuh"></canvas>
+        <div id="crowd-shout-pill" class="crowd-shout-pill" role="status" aria-live="polite" hidden></div>
         <div id="hud-phase-banner" class="phase-banner" role="status" aria-live="polite">
           Tekan SPASI / Tap KEPAK di zona emas untuk LEMPAR ITIAK!
         </div>
@@ -486,11 +487,12 @@
     </div>
   </div>
 
-  <!-- Urutan Skrip Wajib: Audio -> Renderer -> Game -> AIClient -> Main -->
-  <script src="/js/audio.js"></script>
-  <script src="/js/renderer.js"></script>
-  <script src="/js/game.js"></script>
-  <script src="/js/ai-client.js"></script>
-  <script src="/js/main.js"></script>
+  <!-- Urutan Skrip Wajib: AudioCatalog -> Audio -> Renderer -> Game -> AIClient -> Main -->
+  <script src="/js/audio-catalog.js?v=20261219-4"></script>
+  <script src="/js/audio.js?v=20261219-4"></script>
+  <script src="/js/renderer.js?v=20261219-4"></script>
+  <script src="/js/game.js?v=20261219-4"></script>
+  <script src="/js/ai-client.js?v=20261219-4"></script>
+  <script src="/js/main.js?v=20261219-4"></script>
 </body>
 </html>

@@ -751,6 +751,25 @@ body {
   cursor: pointer;
 }
 
+.crowd-shout-pill {
+  position: absolute;
+  left: 50%;
+  top: 12px;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(153, 27, 27, 0.9);
+  border: 1px solid rgba(253, 224, 71, 0.72);
+  color: #fef9c3;
+  font-size: 0.84rem;
+  font-weight: 800;
+  text-align: center;
+  max-width: 90%;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
+  pointer-events: none;
+  z-index: 4;
+}
+
 .phase-banner {
   position: absolute;
   left: 50%;
