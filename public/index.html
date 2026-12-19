@@ -8,6 +8,8 @@
   <link rel="stylesheet" href="/style.css" />
 </head>
 <body>
+  <div id="app-toast" class="app-toast" role="alert" aria-live="assertive" hidden></div>
+
   <!-- Pita Marawa 3 Warna Adat Minangkabau (Hitam - Merah - Kuning) -->
   <div class="marawa-ribbon" aria-hidden="true">
     <span class="marawa-black"></span>
@@ -87,6 +89,11 @@
               <span id="voice-recipe-status" class="voice-status" role="status" aria-live="polite">
                 Siap mendengarkan resep (Bahasa Indonesia)
               </span>
+            </div>
+
+            <div id="prep-recipe-alert" class="recipe-alert" role="alert" aria-live="assertive" hidden>
+              <strong id="prep-recipe-alert-title" class="recipe-alert-title">⚠️ Peringatan: Racikan Ngasal / Bukan Makanan!</strong>
+              <p id="prep-recipe-alert-msg" class="recipe-alert-msg"></p>
             </div>
 
             <div class="form-actions">

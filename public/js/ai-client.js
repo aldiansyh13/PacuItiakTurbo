@@ -67,7 +67,214 @@
   function clampStat(val, fallback) {
     const n = Number(val);
     if (!Number.isFinite(n)) return fallback;
-    return Math.max(3, Math.min(10, Math.round(n)));
+    return Math.max(1, Math.min(10, Math.round(n)));
+  }
+
+  const SAFE_COMPOUND_REPLACEMENTS = [
+    [/\bkayu\s+manis\b/gi, 'cengkeh'],
+    [/\bgula\s+batu\b/gi, 'gula'],
+    [/\bkacang\s+tanah\b/gi, 'kacang'],
+    [/\bubi\s+tanah\b/gi, 'ubi'],
+    [/\bminyak\s+(?:goreng|kelapa|zaitun|wijen|sayur)\b/gi, 'kelapa'],
+    [/\b(?:asam\s+jawa|asam\s+kandis|asam\s+padeh|padi\s+emas|padi\s+ameh|ikan\s+mas|bunga\s+lawang|bunga\s+pepaya)\b/gi, 'garam'],
+    [/\b(?:daun\s+(?:jeruk|salam|pandan|bawang|kelor|singkong|pepaya|katuk|mint|kemangi|seledri))\b/gi, 'kelor'],
+    [/\b(?:daging\s+(?:sapi|kambing|ayam|bebek|itik)|telur\s+(?:bebek|itik|ayam))\b/gi, 'daging'],
+    [/\b(?:es\s+(?:teh|kelapa|cendol|dawet|cincau|jeruk|kopi)|air\s+(?:kelapa|jahe|madu|gula|garam|beras|tajin))\b/gi, 'madu'],
+    [/\bes\s+batu\b/gi, ' '],
+  ];
+
+  const NON_FOOD_PHRASES_RE = /\b(?:minyak\s+tanah|minyak\s+kayu\s+putih|minyak\s+telon|minyak\s+angin|minyak\s+wangi|obat\s+nyamuk|pasta\s+gigi|asam\s+sulfat|pupuk\s+kimia|air\s+keras|air\s+accu|air\s+aki|sabun\s+cuci|sabun\s+mandi|tisu\s+basah|korek\s+api|abu\s+rokok|kotoran\s+ayam|tai\s+kucing|daun\s+kering|rumput\s+kering|besi\s+tua|gelas\s+kaca|piring\s+pecah|air\s+sabun|pembersih\s+lantai)\b/i;
+
+  const HARD_TROLL_PHRASES_RE = /\b(?:asal[\s-]+asalan|gak\s+jelas|ga\s+jelas|ngasal\s+aja|apa\s+aja|apa\s+saja|gak\s+tau|ga\s+tau|tidak\s+tahu)\b/i;
+
+  const HARD_TROLL_WORDS = new Set(['ngasal', 'ngawur', 'asalan', 'sembarang', 'gajelas', 'troll', 'prank']);
+
+  const NON_FOOD_WORDS = new Set([
+    'batu', 'kerikil', 'pasir', 'tanah', 'lumpur', 'semen', 'beton', 'bata', 'aspal', 'besi', 'baja', 'timah',
+    'tembaga', 'aluminium', 'seng', 'kaca', 'beling', 'paku', 'baut', 'mur', 'kawat', 'rantai', 'pipa', 'kayu',
+    'papan', 'triplek', 'genteng', 'keramik', 'marmer', 'granit', 'stone', 'rock', 'sand', 'cement', 'concrete',
+    'brick', 'iron', 'steel', 'metal', 'glass', 'nail', 'screw', 'wire', 'wood', 'dirt', 'mud', 'ranting', 'dahan',
+    'lumut', 'jerami', 'sekam',
+    'oli', 'bensin', 'solar', 'pertamax', 'pertalite', 'avtur', 'alkohol', 'spirtus', 'racun', 'baygon',
+    'deterjen', 'sabun', 'sampo', 'shampoo', 'odol', 'pemutih', 'karbol', 'cat', 'thinner', 'lem', 'tinta',
+    'baterai', 'aki', 'merkuri', 'sianida', 'pestisida', 'kaporit', 'parfum', 'lotion', 'formalin', 'boraks',
+    'wipol', 'rinso', 'sunlight', 'molto', 'downy', 'bayclin', 'autan', 'bodrex', 'paracetamol', 'obat', 'pil',
+    'kapsul', 'suntik', 'betadine', 'balsem', 'bedak', 'lipstik', 'maskara', 'skincare', 'sunscreen', 'deodoran',
+    'pepsodent', 'dettol', 'oil', 'gasoline', 'petrol', 'diesel', 'poison', 'bleach', 'soap', 'detergent', 'paint',
+    'glue', 'battery', 'kompos', 'pupuk',
+    'plastik', 'kresek', 'botol', 'kaleng', 'sampah', 'limbah', 'kotoran', 'tahi', 'tai', 'pup', 'tinja',
+    'kertas', 'kardus', 'koran', 'tisu', 'buku', 'pensil', 'pulpen', 'pena', 'penghapus', 'penggaris', 'spidol',
+    'crayon', 'krayon', 'gunting', 'pisau', 'garpu', 'sendok', 'piring', 'gelas', 'mangkok', 'panci', 'wajan',
+    'kompor', 'blender', 'mixer', 'hp', 'handphone', 'ponsel', 'smartphone', 'laptop', 'komputer', 'pc', 'mouse',
+    'keyboard', 'kabel', 'charger', 'tv', 'kulkas', 'kipas', 'ac', 'lampu', 'kursi', 'meja', 'lemari', 'kasur',
+    'bantal', 'guling', 'selimut', 'sepatu', 'sandal', 'sendal', 'baju', 'celana', 'topi', 'jaket', 'kaos', 'kaus',
+    'jeans', 'tas', 'dompet', 'uang', 'duit', 'koin', 'kunci', 'ban', 'velg', 'knalpot', 'busi', 'motor', 'mobil',
+    'sepeda', 'helm', 'bola', 'boneka', 'mainan', 'lego', 'karet', 'busa', 'sterofoam', 'styrofoam', 'gabus',
+    'kapur', 'lilin', 'abu', 'debu', 'asap', 'rokok', 'puntung', 'vape', 'korek', 'lpg', 'elpiji', 'bom', 'granat',
+    'peluru', 'senjata', 'pedang', 'tombak', 'tameng', 'perisai', 'palu', 'obeng', 'tang', 'cangkul', 'sapu',
+    'pel', 'ember', 'sikat', 'sisir', 'kacamata', 'cincin', 'kalung', 'gelang', 'earphone', 'headset', 'kain',
+    'benang', 'jarum', 'kancing', 'selang', 'gayung', 'handuk', 'keset', 'karpet', 'gorden', 'sprei', 'setrika',
+    'popok', 'pampers', 'pembalut', 'kasa', 'plester', 'hansaplast', 'pesawat', 'kapal', 'kereta', 'truk', 'bus',
+    'roket', 'petasan', 'listrik', 'petir', 'jalan', 'rumah', 'gedung', 'tembok', 'dinding', 'pintu', 'jendela',
+    'atap', 'lantai', 'ubin', 'toilet', 'wc', 'kloset', 'selokan', 'got', 'comberan', 'bangkai', 'ingus', 'ludah',
+    'keringat', 'darah', 'rambut', 'kuku', 'gigi', 'bulu', 'plastic', 'trash', 'garbage', 'paper', 'shoe', 'shirt',
+    'chair', 'table', 'phone', 'car', 'tire', 'rubber', 'poop', 'cigarette', 'smoke', 'weapon', 'sword', 'bomb',
+    'hammer', 'knife', 'spoon', 'fork', 'plate', 'cup', 'bottle', 'can',
+  ]);
+
+  const FILLER_PHRASES_RE = /\b(?:apa\s+aja|apa\s+saja|gak\s+tau|ga\s+tau|tidak\s+tahu|tidak\s+ada)\b/i;
+
+  const FILLER_WORDS = new Set([
+    'tes', 'test', 'testing', 'coba', 'asal', 'ngasal', 'ngawur', 'asalan', 'acak', 'sembarang', 'terserah',
+    'bebas', 'entah', 'gatau', 'gajelas', 'kosong', 'nothing', 'none', 'random', 'blah', 'blabla', 'lorem',
+    'ipsum', 'halo', 'hai', 'hello', 'abc', 'abcd', 'xyz', 'xxx', 'zzz',
+  ]);
+
+  const FOOD_WORDS = new Set([
+    'padi', 'dedak', 'bekatul', 'beras', 'nasi', 'pulut', 'ketan', 'jagung', 'gandum', 'oat', 'sagu',
+    'singkong', 'ubi', 'kentang', 'talas', 'tepung', 'roti', 'mie', 'mi', 'bihun', 'bakso', 'soto', 'sate',
+    'rendang', 'randang', 'gulai', 'cubadak', 'kalio', 'dendeng', 'balado', 'sambal', 'lado', 'cabai', 'cabe',
+    'rawit', 'paprika', 'merica', 'lada', 'ketumbar', 'kemiri', 'jintan', 'adas', 'pala', 'cengkeh',
+    'kapulaga', 'kunyit', 'jahe', 'lengkuas', 'laos', 'kencur', 'temulawak', 'serai', 'sereh', 'pandan',
+    'kemangi', 'seledri', 'bawang', 'brambang', 'petai', 'jengkol', 'terasi', 'kecap', 'saus', 'cuka',
+    'garam', 'gula', 'aren', 'madu', 'sirup', 'selai', 'cokelat', 'coklat', 'keju', 'susu', 'yogurt',
+    'mentega', 'margarin', 'santan', 'kelapa', 'kopra', 'telur', 'talua', 'daging', 'ayam', 'ikan', 'lele',
+    'patin', 'gurame', 'tongkol', 'tuna', 'salmon', 'teri', 'bilih', 'lauak', 'sala', 'udang', 'kepiting',
+    'cumi', 'kerang', 'keong', 'tutut', 'bekicot', 'cacing', 'jangkrik', 'ulat', 'belalang', 'maggot',
+    'pelet', 'pur', 'voor', 'konsentrat', 'tahu', 'tempe', 'oncom', 'kacang', 'kedelai', 'wijen', 'kuaci',
+    'almond', 'mete', 'kenari', 'kangkung', 'bayam', 'sawi', 'kol', 'kubis', 'brokoli', 'wortel', 'buncis',
+    'timun', 'mentimun', 'tomat', 'terong', 'labu', 'oyong', 'pare', 'tauge', 'toge', 'kecambah', 'rebung',
+    'rabuang', 'kelor', 'katuk', 'pepaya', 'pisang', 'mangga', 'jeruk', 'apel', 'anggur', 'semangka',
+    'melon', 'nanas', 'alpukat', 'durian', 'rambutan', 'salak', 'duku', 'manggis', 'jambu', 'nangka',
+    'sirsak', 'stroberi', 'kurma', 'kismis', 'teh', 'kopi', 'espresso', 'jamu', 'bandrek', 'bajigur',
+    'cendol', 'cincau', 'dawet', 'jus', 'sari', 'kaldu', 'kuah', 'sup', 'sop', 'bubur', 'kampiun',
+    'lontong', 'ketupat', 'lemang', 'lamang', 'tapai', 'tape', 'pical', 'pangek', 'kerupuk', 'keripik',
+    'sanjai', 'karupuak', 'emping', 'biskuit', 'kue', 'bolu', 'donat', 'puding', 'agar', 'jeli', 'jelly',
+    'permen', 'ragi', 'vitamin', 'probiotik', 'mineral', 'suplemen', 'herbal', 'mint', 'oregano', 'basil',
+    'thyme', 'ginger', 'honey', 'chili', 'pepper', 'rice', 'corn', 'wheat', 'seed', 'grain', 'bran',
+    'pellet', 'egg', 'milk', 'meat', 'fish', 'shrimp', 'worm', 'snail', 'herb', 'spice', 'banana',
+    'coconut', 'sugar', 'salt', 'garlic', 'onion', 'turmeric', 'coffee', 'tea', 'soup', 'bread', 'noodle',
+    'nut', 'bean', 'soy', 'tofu', 'vegetable', 'spinach', 'carrot', 'tomato',
+  ]);
+
+  function isGibberishToken(token) {
+    if (!token || token.length < 4) return false;
+    if (!/[aeiouy]/.test(token)) return true;
+    const collapsed = token.replace(/(?:ng|ny|sy|kh|ch|sh|th)/g, 'q');
+    return /[bcdfghjklmnpqrstvwxz]{5,}/.test(collapsed);
+  }
+
+  function hashClientSeed(text) {
+    let h = 2166136261;
+    const str = String(text || '');
+    for (let i = 0; i < str.length; i += 1) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    return h >>> 0;
+  }
+
+  function evaluateRecipeQuality(rawRecipe) {
+    const clean = typeof rawRecipe === 'string' ? rawRecipe.trim().toLowerCase() : '';
+    if (!clean) {
+      return { quality: 'nonsense_or_inedible', isHardInvalid: true, isInvalidForLocal: true, reason: 'empty', matchedFood: [], matchedBad: [] };
+    }
+
+    let masked = clean;
+    for (let i = 0; i < SAFE_COMPOUND_REPLACEMENTS.length; i += 1) {
+      masked = masked.replace(SAFE_COMPOUND_REPLACEMENTS[i][0], ` ${SAFE_COMPOUND_REPLACEMENTS[i][1]} `);
+    }
+
+    const lettersOnly = clean.replace(/[^a-z]/g, '');
+    if (!lettersOnly) {
+      return { quality: 'nonsense_or_inedible', isHardInvalid: true, isInvalidForLocal: true, reason: 'numeric_or_symbols', matchedFood: [], matchedBad: [] };
+    }
+    if (lettersOnly.length < 3) {
+      return { quality: 'nonsense_or_inedible', isHardInvalid: true, isInvalidForLocal: true, reason: 'too_short', matchedFood: [], matchedBad: [] };
+    }
+
+    const tokens = masked.match(/[a-z]+/g) || [];
+    const matchedFood = [];
+    const matchedBad = [];
+    const fillerTokens = [];
+    const hardTrollTokens = [];
+    const gibberishTokens = [];
+
+    for (let i = 0; i < tokens.length; i += 1) {
+      const tok = tokens[i];
+      if (FOOD_WORDS.has(tok) && !matchedFood.includes(tok)) matchedFood.push(tok);
+      if (NON_FOOD_WORDS.has(tok) && !matchedBad.includes(tok)) matchedBad.push(tok);
+      if (HARD_TROLL_WORDS.has(tok)) hardTrollTokens.push(tok);
+      if (FILLER_WORDS.has(tok)) fillerTokens.push(tok);
+      if (isGibberishToken(tok)) gibberishTokens.push(tok);
+    }
+
+    if (
+      /(.)\1{3,}/i.test(clean) ||
+      /\b([a-z]{2,3})\1{2,}\b/i.test(clean) ||
+      /(wk){2,}|(ha){3,}|(he){3,}|(hi){3,}/i.test(clean)
+    ) {
+      return { quality: 'nonsense_or_inedible', isHardInvalid: true, isInvalidForLocal: true, reason: 'spam_repetition', matchedFood, matchedBad };
+    }
+
+    if (/(asdf|qwer|zxcv|hjkl|jklm|uiop|tyui|fghj|dfgh|vbnm|ghjk|wert|sdfg|xcvb|poiu|lkjh|mnbv)/i.test(clean)) {
+      return { quality: 'nonsense_or_inedible', isHardInvalid: true, isInvalidForLocal: true, reason: 'keyboard_smash', matchedFood, matchedBad };
+    }
+
+    const badPhraseMatch = masked.match(NON_FOOD_PHRASES_RE);
+    if (badPhraseMatch && !matchedBad.includes(badPhraseMatch[0].trim())) {
+      matchedBad.push(badPhraseMatch[0].trim());
+    }
+    if (matchedBad.length > 0) {
+      return { quality: 'nonsense_or_inedible', isHardInvalid: true, isInvalidForLocal: true, reason: 'non_food_item', matchedFood, matchedBad };
+    }
+
+    if (hardTrollTokens.length > 0 || HARD_TROLL_PHRASES_RE.test(masked)) {
+      return { quality: 'nonsense_or_inedible', isHardInvalid: true, isInvalidForLocal: true, reason: 'filler_nonsense', matchedFood, matchedBad };
+    }
+
+    if (gibberishTokens.length > 0) {
+      return { quality: 'nonsense_or_inedible', isHardInvalid: true, isInvalidForLocal: true, reason: 'gibberish', matchedFood, matchedBad };
+    }
+
+    if (matchedFood.length === 0 && (fillerTokens.length > 0 || FILLER_PHRASES_RE.test(masked))) {
+      return { quality: 'nonsense_or_inedible', isHardInvalid: true, isInvalidForLocal: true, reason: 'filler_nonsense', matchedFood, matchedBad };
+    }
+
+    if (matchedFood.length > 0) {
+      return { quality: 'valid_food', isHardInvalid: false, isInvalidForLocal: false, reason: 'ok', matchedFood, matchedBad: [] };
+    }
+
+    return { quality: 'unrecognized', isHardInvalid: false, isInvalidForLocal: true, reason: 'no_food_detected', matchedFood: [], matchedBad: [] };
+  }
+
+  function buildRecipeWarningMessage(assessment, rawRecipe) {
+    const info = assessment && typeof assessment === 'object' ? assessment : {};
+    const reason = info.reason || 'no_food_detected';
+    const badList = Array.isArray(info.matchedBad) && info.matchedBad.length > 0
+      ? info.matchedBad.slice(0, 4).join(', ')
+      : '';
+    const snippet = typeof rawRecipe === 'string' && rawRecipe.trim() ? `"${rawRecipe.trim().slice(0, 42)}"` : '';
+
+    if (reason === 'empty') {
+      return 'Resep pakan masih kosong! Masukkan bahan makanan atau pakan itiak asli (contoh: dedak padi, jagung, beras pulut, jahe merah, madu) agar statistik itik tidak anjlok.';
+    }
+    if (reason === 'non_food_item') {
+      return `Peringatan! Racikan mengandung bahan bukan makanan / tidak layak makan (${badList || snippet || 'benda non-pakan'}). Statistik itik jatuh sangat buruk dan tidak akan bisa menang melawan itik lawan!`;
+    }
+    if (
+      reason === 'keyboard_smash' ||
+      reason === 'gibberish' ||
+      reason === 'spam_repetition' ||
+      reason === 'too_short' ||
+      reason === 'numeric_or_symbols'
+    ) {
+      return 'Peringatan! Racikan terdeteksi teks ngasal / acak, bukan resep makanan itik. Statistik itik anjlok drastis dan tidak akan kuat melawan itik lain!';
+    }
+    if (reason === 'filler_nonsense') {
+      return 'Peringatan! Input racikan asal-asalan terdeteksi. Tulis bahan makanan/pakan itik yang nyata (mis. beras, jagung, dedak, jahe, madu, cabai, kangkung)!';
+    }
+    return 'Peringatan! Sistem tidak menemukan bahan makanan/pakan itik pada racikan tersebut. Statistik itik menjadi sangat buruk—ganti dengan bahan makanan asli agar bisa bersaing!';
   }
 
   function resolveFetch(customFetch) {
@@ -211,6 +418,90 @@
     const rawWeather = src.weather && typeof src.weather === 'object' ? src.weather : {};
     const rawRival = src.rival && typeof src.rival === 'object' ? src.rival : {};
     const rawRivalStats = rawRival.stats && typeof rawRival.stats === 'object' ? rawRival.stats : {};
+    const recipeStr = typeof src.recipe === 'string' ? src.recipe : typeof req.recipe === 'string' ? req.recipe : null;
+    const rawStatTotal = stats.launchPower + stats.wingAgility + stats.stamina + stats.windResist;
+    const clientAssessment = recipeStr !== null ? evaluateRecipeQuality(recipeStr) : null;
+    const backendMarkedBad = src.recipeQuality === 'invalid' || rawStatTotal <= 12;
+    const clientHardInvalid = Boolean(clientAssessment && clientAssessment.isHardInvalid);
+    const clientUnrecognized = Boolean(
+      clientAssessment &&
+        clientAssessment.quality === 'unrecognized' &&
+        (src.recipeQuality !== 'valid' || rawStatTotal <= 16 || (src.source || 'local-ai') === 'local-ai')
+    );
+    const isInvalidRecipe = backendMarkedBad || clientHardInvalid || clientUnrecognized;
+
+    let finalStats = stats;
+    let finalTitle = (typeof src.title === 'string' && src.title.trim()) || fb.title;
+    let finalAppearance = {
+      primaryColor: rawApp.primaryColor || fb.appearance.primaryColor,
+      accentColor: rawApp.accentColor || fb.appearance.accentColor,
+      accessory: rawApp.accessory || fb.appearance.accessory,
+    };
+    let finalTurbo = {
+      name: rawTurbo.name || fb.turboSkill.name,
+      effect: ['speed', 'shield', 'lift'].includes(String(rawTurbo.effect || '').toLowerCase())
+        ? String(rawTurbo.effect).toLowerCase()
+        : fb.turboSkill.effect,
+      description: rawTurbo.description || fb.turboSkill.description,
+    };
+    let finalQuote = (typeof src.coachQuote === 'string' && src.coachQuote.trim()) || fb.coachQuote;
+
+    if (isInvalidRecipe && rawStatTotal > 8) {
+      const seed = hashClientSeed(recipeStr || 'invalid');
+      finalStats = {
+        launchPower: 1 + (seed % 2),
+        wingAgility: 1 + ((seed >> 2) % 2),
+        stamina: 1 + ((seed >> 4) % 2),
+        windResist: 1 + ((seed >> 6) % 2),
+      };
+      if (finalStats.launchPower + finalStats.wingAgility + finalStats.stamina + finalStats.windResist < 5) {
+        finalStats.windResist = 2;
+      }
+      finalTitle = seed % 2 === 0 ? 'Itiak Lemas Salah Pakan' : 'Itiak Mual Racikan Ngasal';
+      finalAppearance = { primaryColor: '#52525b', accentColor: '#a1a1aa', accessory: 'Perban Perut Itiak' };
+      finalTurbo = {
+        name: 'Batuk Pakan Ngasal',
+        effect: finalTurbo.effect,
+        description: 'Tenaga itik drop parah karena pakan tidak layak makan.',
+      };
+      const snippet = recipeStr && recipeStr.trim() ? recipeStr.trim().slice(0, 40) : '(kosong)';
+      finalQuote =
+        clientAssessment && clientAssessment.reason === 'non_food_item'
+          ? `Onde mande! "${snippet}" bukan makanan itiak, sanak! Stat langsung anjlok, indak ka mungkin manang malawan rival!`
+          : `Aduh sanak! Racikan "${snippet}" ngasal dan indak ado gizi pakan itiak—stat langsung jatuh, pasti kalah jauah!`;
+    }
+
+    const finalStatTotal =
+      finalStats.launchPower + finalStats.wingAgility + finalStats.stamina + finalStats.windResist;
+    const recipeQuality = isInvalidRecipe ? 'invalid' : 'valid';
+    const recipeReason =
+      typeof src.recipeReason === 'string' && src.recipeReason !== 'ok'
+        ? src.recipeReason
+        : clientAssessment && clientAssessment.isInvalidForLocal
+          ? clientAssessment.reason
+          : isInvalidRecipe
+            ? 'ai_rejected_recipe'
+            : 'ok';
+    const recipeWarning = isInvalidRecipe
+      ? (typeof src.recipeWarning === 'string' && src.recipeWarning.trim()) ||
+        buildRecipeWarningMessage(
+          clientAssessment && clientAssessment.isInvalidForLocal ? clientAssessment : { reason: recipeReason },
+          recipeStr || ''
+        )
+      : '';
+
+    const normalizedRivalStats = {
+      launchPower: clampStat(rawRivalStats.launchPower, fb.rival.stats.launchPower),
+      wingAgility: clampStat(rawRivalStats.wingAgility, fb.rival.stats.wingAgility),
+      stamina: clampStat(rawRivalStats.stamina, fb.rival.stats.stamina),
+      windResist: clampStat(rawRivalStats.windResist, fb.rival.stats.windResist),
+    };
+    const rivalSum =
+      normalizedRivalStats.launchPower +
+      normalizedRivalStats.wingAgility +
+      normalizedRivalStats.stamina +
+      normalizedRivalStats.windResist;
+    const safeRivalStats = isInvalidRecipe && rivalSum < 24 ? { ...fb.rival.stats } : normalizedRivalStats;
 
     return {
       ok: true,
@@ -218,22 +509,22 @@
       model: typeof src.model === 'string' && src.model.trim() ? src.model : 'local-heuristic-v1',
       fallback: Boolean(src.fallback),
       ...(src.fallbackReason ? { fallbackReason: src.fallbackReason } : {}),
-      recipe: src.recipe || req.recipe || 'Dedak padi emas Payakumbuh',
+      recipe: recipeStr !== null ? recipeStr : 'Dedak padi emas Payakumbuh',
+      recipeQuality,
+      recipeReason,
+      recipeWarning,
+      matchedBad: isInvalidRecipe
+        ? Array.isArray(src.matchedBad) && src.matchedBad.length > 0
+          ? src.matchedBad
+          : clientAssessment
+            ? clientAssessment.matchedBad
+            : []
+        : [],
       duckName: (typeof src.duckName === 'string' && src.duckName.trim()) || req.duckName || fb.duckName,
-      title: (typeof src.title === 'string' && src.title.trim()) || fb.title,
-      appearance: {
-        primaryColor: rawApp.primaryColor || fb.appearance.primaryColor,
-        accentColor: rawApp.accentColor || fb.appearance.accentColor,
-        accessory: rawApp.accessory || fb.appearance.accessory,
-      },
-      stats,
-      turboSkill: {
-        name: rawTurbo.name || fb.turboSkill.name,
-        effect: ['speed', 'shield', 'lift'].includes(String(rawTurbo.effect || '').toLowerCase())
-          ? String(rawTurbo.effect).toLowerCase()
-          : fb.turboSkill.effect,
-        description: rawTurbo.description || fb.turboSkill.description,
-      },
+      title: finalTitle,
+      appearance: finalAppearance,
+      stats: finalStats,
+      turboSkill: finalTurbo,
       weather: {
         condition: ['cerah', 'berangin', 'gerimis', 'kabut'].includes(String(rawWeather.condition || '').toLowerCase())
           ? String(rawWeather.condition).toLowerCase()
@@ -242,26 +533,24 @@
         windStrength: Number.isFinite(Number(rawWeather.windStrength)) ? Number(rawWeather.windStrength) : fb.weather.windStrength,
         description: rawWeather.description || fb.weather.description,
       },
-      coachQuote: (typeof src.coachQuote === 'string' && src.coachQuote.trim()) || fb.coachQuote,
+      coachQuote: finalQuote,
       rival: {
         name: rawRival.name || fb.rival.name,
         title: rawRival.title || fb.rival.title,
         strategy: rawRival.strategy || fb.rival.strategy,
         taunt: rawRival.taunt || fb.rival.taunt,
-        stats: {
-          launchPower: clampStat(rawRivalStats.launchPower, fb.rival.stats.launchPower),
-          wingAgility: clampStat(rawRivalStats.wingAgility, fb.rival.stats.wingAgility),
-          stamina: clampStat(rawRivalStats.stamina, fb.rival.stats.stamina),
-          windResist: clampStat(rawRivalStats.windResist, fb.rival.stats.windResist),
-        },
+        stats: safeRivalStats,
         turboEffect: ['speed', 'shield', 'lift'].includes(String(rawRival.turboEffect || '').toLowerCase())
           ? String(rawRival.turboEffect).toLowerCase()
           : fb.rival.turboEffect,
       },
       meta: {
         ...(src.meta && typeof src.meta === 'object' ? src.meta : {}),
-        maxFlaps: stats.stamina + 2,
-        statTotal: stats.launchPower + stats.wingAgility + stats.stamina + stats.windResist,
+        maxFlaps: finalStats.stamina + 2,
+        statTotal: finalStatTotal,
+        recipeQuality,
+        recipeReason,
+        recipeWarning,
       },
     };
   }
@@ -511,6 +800,8 @@
   return {
     createAIClient,
     FALLBACK_RACIK,
+    evaluateRecipeQuality,
+    buildRecipeWarningMessage,
     buildOfflineCommentary,
     normalizeRacikPayload,
     normalizeKomentatorPayload,

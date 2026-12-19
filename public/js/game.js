@@ -274,18 +274,23 @@
     const stamina = clampStat(statsSrc.stamina, 6);
     const windResist = clampStat(statsSrc.windResist, 6);
 
-    const baseCruise = Number((23.5 + wingAgility * 0.75).toFixed(2));
+    const lpDeficit = Math.max(0, 3 - launchPower);
+    const waDeficit = Math.max(0, 3 - wingAgility);
+    const stDeficit = Math.max(0, 3 - stamina);
+    const wrDeficit = Math.max(0, 3 - windResist);
+
+    const baseCruise = Number((23.5 + wingAgility * 0.75 - waDeficit * 3.2).toFixed(2));
     const stormResistPct = Math.round(windResist * 10);
 
     return {
       // 1. LEMPARAN
-      launchSpeedBase: Number((22 + launchPower * 1.6).toFixed(2)),
+      launchSpeedBase: Number((22 + launchPower * 1.6 - lpDeficit * 3.5).toFixed(2)),
       launchVyBase: 330 + launchPower * 22,
       launchMomentumSec: Number((0.95 + launchPower * 0.15).toFixed(2)),
       sweetHalfWidth: Number((0.065 + launchPower * 0.0065).toFixed(3)),
       perfectTurboBonus: Math.round(12 + launchPower * 1.8),
-      turboDuration: Number((1.55 + launchPower * 0.11).toFixed(2)),
-      turboSpeedAdd: Number(((turboEffect === 'speed' ? 7.2 : 5.0) + launchPower * 0.45).toFixed(2)),
+      turboDuration: Number(Math.max(0.85, 1.55 + launchPower * 0.11 - lpDeficit * 0.35).toFixed(2)),
+      turboSpeedAdd: Number(Math.max(2.0, (turboEffect === 'speed' ? 7.2 : 5.0) + launchPower * 0.45 - lpDeficit * 2.4).toFixed(2)),
       chiliTurboGain: Math.round(18 + launchPower * 1.0),
 
       // 2. SAYAP
@@ -298,12 +303,12 @@
       maxFlaps: stamina + 2,
       maxStamina: (stamina + 2) * 10,
       flapCost: 10,
-      regenRate: Number((1.9 + stamina * 0.28).toFixed(2)),
-      padiRestore: Math.round(20 + stamina * 1.5),
+      regenRate: Number(Math.max(0.85, 1.9 + stamina * 0.28 - stDeficit * 0.4).toFixed(2)),
+      padiRestore: Math.round(20 + stamina * 1.5 - stDeficit * 3),
       updraftStaminaRate: Number((14 + stamina * 0.9).toFixed(1)),
 
       // 4. ANGIN
-      headwindFactor: Number((8.2 - windResist * 0.62).toFixed(2)),
+      headwindFactor: Number((8.2 - windResist * 0.62 + wrDeficit * 1.2).toFixed(2)),
       windTurbulence: Math.max(0, 10 - windResist) * 12,
       tailwindFactor: Number((2.0 + windResist * 0.42).toFixed(2)),
       updraftLift: -(215 + windResist * 12),
@@ -469,9 +474,10 @@
       };
 
       const playerTotal = b.launchPower + b.wingAgility + b.stamina + b.windResist;
-      const biruBudget = clamp(playerTotal - 1, 22, 29, 25);
-      const hijauBudget = clamp(playerTotal, 23, 29, 26);
-      const nemesisBudget = clamp(playerTotal, 24, 30, 27);
+      this._playerHasPoorBuild = playerTotal < 18;
+      const biruBudget = clamp(playerTotal - 1, 24, 29, 25);
+      const hijauBudget = clamp(playerTotal, 25, 29, 26);
+      const nemesisBudget = clamp(playerTotal, 25, 30, 26);
 
       const biruStats = normalizeStatsBudget({ launchPower: 7, wingAgility: 7, stamina: 5, windResist: 6 }, biruBudget, biruBudget);
       const hijauStats = normalizeStatsBudget({ launchPower: 5, wingAgility: 6, stamina: 7, windResist: 8 }, hijauBudget, hijauBudget);
@@ -1097,7 +1103,7 @@
           this.currentWind < 0 ? this.currentWind * r.phys.headwindFactor : this.currentWind * r.phys.tailwindFactor;
         const boostBonus = r.boostTimer > 0 ? r.phys.turboSpeedAdd * 0.80 : 0;
         const gap = p.distM - r.distM;
-        const rubber = gap > 0 ? Math.min(2.0, gap * 0.03) : Math.max(-1.2, gap * 0.02);
+        const rubber = gap > 0 ? Math.min(2.0, gap * 0.03) : this._playerHasPoorBuild ? 0 : Math.max(-1.2, gap * 0.02);
         const wave = Math.sin(this.time * 2.1 + r.phaseSeed) * 1.1;
         const rTargetSpeed = (r.phys.baseCruise + rWindEffect) * r.paceFactor + boostBonus + rubber + wave;
         const rDragLerp = r.launchBoostTimer > 0 && r.speedMps > rTargetSpeed ? 1.15 : r.phys.accelRate;

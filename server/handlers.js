@@ -107,11 +107,12 @@ function handleConfig(req, res, config) {
 async function handleRacikItiak(req, res, config) {
   const startedAt = Date.now();
   const body = await readJsonBody(req);
-  const recipe = sanitizeText(
-    body.recipe || body.resep || body.prompt,
-    240,
-    'Dedak padi emas Payakumbuh, jahe merah, dan madu lembah Harau'
-  );
+  const hasExplicitRecipe =
+    body.recipe !== undefined || body.resep !== undefined || body.prompt !== undefined;
+  const rawRecipeInput = body.recipe ?? body.resep ?? body.prompt;
+  const recipe = hasExplicitRecipe
+    ? sanitizeText(rawRecipeInput, 240, '')
+    : 'Dedak padi emas Payakumbuh, jahe merah, dan madu lembah Harau';
   const duckNameInput = sanitizeText(body.duckName || body.namaItiak, 48, '');
   const playerName = sanitizeText(body.playerName || body.pajokiName || body.namaPajoki, 40, '');
 
@@ -124,7 +125,7 @@ async function handleRacikItiak(req, res, config) {
   let result = fallbackData;
 
   if (config.mode !== 'local-ai') {
-    const safeRecipe = sanitizePromptInput(recipe, 200, 'Dedak padi emas Payakumbuh');
+    const safeRecipe = sanitizePromptInput(recipe, 200, 'Resep kosong / tidak valid');
     const safeDuck = sanitizePromptInput(duckNameInput, 48, '');
     const safePlayer = sanitizePromptInput(playerName, 40, '');
     const userPrompt =
@@ -140,7 +141,7 @@ async function handleRacikItiak(req, res, config) {
         maxOutputTokens: 700,
       });
       if (aiRes && aiRes.data) {
-        result = normalizeRacikResponse(aiRes.data, fallbackData);
+        result = normalizeRacikResponse(aiRes.data, fallbackData, recipe);
         if (duckNameInput) result.duckName = duckNameInput;
         source = aiRes.source;
         model = aiRes.model;
@@ -174,6 +175,9 @@ async function handleRacikItiak(req, res, config) {
     meta: {
       maxFlaps: result.stats.stamina + 2,
       statTotal,
+      recipeQuality: result.recipeQuality || (statTotal <= 10 ? 'invalid' : 'valid'),
+      recipeReason: result.recipeReason || 'ok',
+      recipeWarning: result.recipeWarning || '',
       latencyMs,
       withinLatencyBudget: latencyMs < LATENCY_TARGET_MS,
     },

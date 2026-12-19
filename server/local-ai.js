@@ -1,7 +1,17 @@
 'use strict';
 
 const crypto = require('crypto');
-const { clampInt, sanitizeText, normalizeStats } = require('./sanitize');
+const {
+  clampInt,
+  sanitizeText,
+  normalizeStats,
+  evaluateRecipeQuality,
+  buildRecipeWarningMessage,
+  STAT_BAD_MIN,
+  STAT_BAD_MAX,
+  STAT_BAD_TOTAL_MIN,
+  STAT_BAD_TOTAL_MAX,
+} = require('./sanitize');
 
 function hashSeed(input) {
   const digest = crypto.createHash('sha256').update(String(input || '')).digest();
@@ -13,13 +23,16 @@ function pickFrom(list, seed, offset = 0) {
 }
 
 function buildLocalRacik({ recipe, duckNameInput, playerName }) {
-  const cleanRecipe = sanitizeText(
-    recipe,
-    240,
-    'Dedak padi emas Payakumbuh, jahe merah, dan madu lembah Harau'
-  );
+  const defaultRecipe = 'Dedak padi emas Payakumbuh, jahe merah, dan madu lembah Harau';
+  const cleanRecipe =
+    recipe === undefined || recipe === null
+      ? defaultRecipe
+      : typeof recipe === 'string'
+        ? sanitizeText(recipe, 240, '')
+        : '';
   const lower = cleanRecipe.toLowerCase();
   const seed = hashSeed(`${lower}|${duckNameInput || ''}`);
+  const assessment = evaluateRecipeQuality(cleanRecipe);
 
   let launchPower = 5 + (seed % 3);
   let wingAgility = 5 + ((seed >> 3) % 3);
@@ -27,25 +40,38 @@ function buildLocalRacik({ recipe, duckNameInput, playerName }) {
   let windResist = 5 + ((seed >> 9) % 3);
   let turboEffect = pickFrom(['speed', 'shield', 'lift'], seed, 1);
 
-  if (/(lado|cabai|cabe|pedas|jahe|kopi|espresso|merica|sambal|roket|turbo|petir|api|randang|rendang)/.test(lower)) {
-    launchPower += 2;
-    turboEffect = 'speed';
-  }
-  if (/(angin|sayap|daun|kelor|serai|mint|es|ringan|kapas|bambu|elang|kupu|awan)/.test(lower)) {
-    wingAgility += 2;
-    turboEffect = 'lift';
-  }
-  if (/(padi|beras|pulut|jagung|madu|gula|aren|kelapa|santan|telur|kacang|pisang|ketan)/.test(lower)) {
-    stamina += 2;
-  }
-  if (/(kunyit|temulawak|garam|asam|batu|harau|tebing|besi|baja|tameng|perisai|keripik|sanjai|dedak)/.test(lower)) {
-    windResist += 2;
-    if (/(besi|baja|tameng|perisai|batu|tebing|keripik|kelapa)/.test(lower)) {
-      turboEffect = 'shield';
+  if (!assessment.isInvalidForLocal) {
+    if (/(lado|cabai|cabe|pedas|jahe|kopi|espresso|merica|sambal|roket|turbo|petir|api|randang|rendang)/.test(lower)) {
+      launchPower += 2;
+      turboEffect = 'speed';
+    }
+    if (/(angin|sayap|daun|kelor|serai|mint|es|ringan|kapas|bambu|elang|kupu|awan)/.test(lower)) {
+      wingAgility += 2;
+      turboEffect = 'lift';
+    }
+    if (/(padi|beras|pulut|jagung|madu|gula|aren|kelapa|santan|telur|kacang|pisang|ketan)/.test(lower)) {
+      stamina += 2;
+    }
+    if (/(kunyit|temulawak|garam|asam|cengkeh|pala|kapulaga|keripik|sanjai|dedak|bekatul|kelapa|kacang|lengkuas|kencur)/.test(lower)) {
+      windResist += 2;
+      if (/(keripik|sanjai|kelapa|dedak|bekatul|temulawak|kunyit|kacang)/.test(lower)) {
+        turboEffect = 'shield';
+      }
     }
   }
 
-  const stats = normalizeStats({ launchPower, wingAgility, stamina, windResist }, undefined, { minTotal: 24, maxTotal: 27 });
+  const stats = assessment.isInvalidForLocal
+    ? normalizeStats(
+        {
+          launchPower: 1 + (seed % 2),
+          wingAgility: 1 + ((seed >> 2) % 2),
+          stamina: 1 + ((seed >> 4) % 2),
+          windResist: 1 + ((seed >> 6) % 2),
+        },
+        { launchPower: 1, wingAgility: 1, stamina: 1, windResist: 2 },
+        { minStat: STAT_BAD_MIN, maxStat: STAT_BAD_MAX, minTotal: 5, maxTotal: 7 }
+      )
+    : normalizeStats({ launchPower, wingAgility, stamina, windResist }, undefined, { minTotal: 24, maxTotal: 27 });
 
   const duckPrefixes = [
     'Si Kumbang Harau',
@@ -148,10 +174,14 @@ function buildLocalRacik({ recipe, duckNameInput, playerName }) {
     },
   ];
 
-  const chosenPalette = pickFrom(palettes, seed, 5);
+  const chosenPalette = assessment.isInvalidForLocal
+    ? { primaryColor: '#52525b', accentColor: '#a1a1aa', accessory: 'Perban Perut Itiak' }
+    : pickFrom(palettes, seed, 5);
   const chosenWeather = pickFrom(weatherCatalog, seed, 6);
   const chosenRivalBase = pickFrom(rivalCatalog, seed, 7);
   const playerTotal = stats.launchPower + stats.wingAgility + stats.stamina + stats.windResist;
+  const rivalTotalMin = assessment.isInvalidForLocal ? 25 : playerTotal;
+  const rivalTotalMax = assessment.isInvalidForLocal ? 27 : playerTotal;
   const rivalStats = normalizeStats(
     {
       launchPower: clampInt(chosenRivalBase.statBias.launchPower + ((seed % 3) - 1), 4, 9, 7),
@@ -160,17 +190,34 @@ function buildLocalRacik({ recipe, duckNameInput, playerName }) {
       windResist: clampInt(chosenRivalBase.statBias.windResist + (((seed >> 6) % 3) - 1), 4, 9, 6),
     },
     chosenRivalBase.statBias,
-    { minTotal: playerTotal, maxTotal: playerTotal }
+    { minStat: 4, maxStat: 9, minTotal: rivalTotalMin, maxTotal: rivalTotalMax }
   );
+
+  const badTitle = seed % 2 === 0 ? 'Itiak Lemas Salah Pakan' : 'Itiak Mual Racikan Ngasal';
+  const badTurbo = {
+    name: 'Batuk Pakan Ngasal',
+    effect: turboEffect,
+    description: 'Tenaga itik drop parah karena pakan tidak layak makan.',
+  };
+  const snippet = cleanRecipe ? cleanRecipe.slice(0, 40) : '(kosong)';
+  const badQuote =
+    assessment.reason === 'non_food_item'
+      ? `Onde mande! "${snippet}" bukan makanan itiak, sanak! Stat langsung anjlok, indak ka mungkin manang malawan rival!`
+      : `Aduh sanak! Racikan "${snippet}" ngasal dan indak ado gizi pakan itiak—stat langsung jatuh, pasti kalah jauah!`;
+  const recipeWarning = assessment.isInvalidForLocal ? buildRecipeWarningMessage(assessment, cleanRecipe) : '';
 
   return {
     duckName: sanitizeText(duckNameInput, 48, pickFrom(duckPrefixes, seed, 0)),
-    title: pickFrom(duckTitles, seed, 3),
+    title: assessment.isInvalidForLocal ? badTitle : pickFrom(duckTitles, seed, 3),
     appearance: { ...chosenPalette },
     stats,
-    turboSkill: { ...turboCatalog[turboEffect] },
+    turboSkill: assessment.isInvalidForLocal ? badTurbo : { ...turboCatalog[turboEffect] },
     weather: { ...chosenWeather },
-    coachQuote: pickFrom(coachQuotes, seed, 8),
+    coachQuote: assessment.isInvalidForLocal ? badQuote : pickFrom(coachQuotes, seed, 8),
+    recipeQuality: assessment.isInvalidForLocal ? 'invalid' : 'valid',
+    recipeReason: assessment.reason,
+    recipeWarning,
+    matchedBad: assessment.isInvalidForLocal ? assessment.matchedBad : [],
     rival: {
       name: chosenRivalBase.name,
       title: chosenRivalBase.title,

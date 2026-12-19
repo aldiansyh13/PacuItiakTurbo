@@ -146,6 +146,11 @@
       voiceRecipeStatus: $('voice-recipe-status'),
       btnRacik: $('btn-racik'),
       prepStatus: $('prep-status'),
+      prepRecipeAlert: $('prep-recipe-alert'),
+      prepRecipeAlertTitle: $('prep-recipe-alert-title'),
+      prepRecipeAlertMsg: $('prep-recipe-alert-msg'),
+      appToast: $('app-toast'),
+      prepPreviewCard: doc.querySelector('.card-prep-preview'),
 
       prepDuckSwatch: $('prep-duck-swatch'),
       prepDuckName: $('prep-duck-name'),
@@ -284,6 +289,7 @@
           : null,
       engine: null,
       podiumDelayTimer: null,
+      toastTimer: null,
       podiumRunId: 0,
       recipeRecognition: null,
       recipeListening: false,
@@ -342,6 +348,59 @@
 
     function setText(el, text) {
       if (el) el.textContent = text;
+    }
+
+    function hideToast() {
+      if (state.toastTimer !== null) {
+        clearTimeout(state.toastTimer);
+        state.toastTimer = null;
+      }
+      if (els.appToast) {
+        els.appToast.hidden = true;
+        els.appToast.classList.remove('is-danger');
+      }
+    }
+
+    function showToast(message, variant = 'danger', durationMs = 5200) {
+      if (!els.appToast || !message) return;
+      hideToast();
+      els.appToast.textContent = message;
+      els.appToast.classList.toggle('is-danger', variant === 'danger');
+      els.appToast.hidden = false;
+      state.toastTimer = setTimeout(() => {
+        state.toastTimer = null;
+        if (els.appToast) {
+          els.appToast.hidden = true;
+          els.appToast.classList.remove('is-danger');
+        }
+      }, durationMs);
+    }
+
+    function updateRecipeWarningUi(profile) {
+      const stats = (profile && profile.stats) || { launchPower: 6, wingAgility: 6, stamina: 6, windResist: 6 };
+      const statTotal =
+        (profile && profile.meta && Number.isFinite(profile.meta.statTotal) ? profile.meta.statTotal : null) ??
+        stats.launchPower + stats.wingAgility + stats.stamina + stats.windResist;
+      const maxFlaps = stats.stamina + 2;
+      const isBadRecipe = Boolean(profile && (profile.recipeQuality === 'invalid' || statTotal <= 10));
+
+      if (isBadRecipe) {
+        const warningText =
+          (profile && typeof profile.recipeWarning === 'string' && profile.recipeWarning.trim()) ||
+          `Peringatan! Racikan ngasal atau bukan makanan membuat total statistik itik jatuh ke ${statTotal}/27 (${maxFlaps} kepak) dan tidak akan bisa menang melawan itik lawan!`;
+        if (els.prepRecipeAlert) els.prepRecipeAlert.hidden = false;
+        setText(els.prepRecipeAlertTitle, '⚠️ Peringatan Tuo Itiak: Racikan Ngasal / Bukan Makanan!');
+        setText(els.prepRecipeAlertMsg, `${warningText} (Total stat: ${statTotal}/27 • Kepak: ${maxFlaps})`);
+        if (els.inputRecipe) els.inputRecipe.classList.add('is-invalid');
+        if (els.prepStatus) els.prepStatus.classList.add('is-danger');
+        if (els.prepPreviewCard) els.prepPreviewCard.classList.add('is-poor-build');
+      } else {
+        if (els.prepRecipeAlert) els.prepRecipeAlert.hidden = true;
+        if (els.inputRecipe) els.inputRecipe.classList.remove('is-invalid');
+        if (els.prepStatus) els.prepStatus.classList.remove('is-danger');
+        if (els.prepPreviewCard) els.prepPreviewCard.classList.remove('is-poor-build');
+      }
+      return { isBadRecipe, statTotal, maxFlaps };
     }
 
     function clearPendingPodiumTimer() {
@@ -439,6 +498,7 @@
       setText(els.prepRivalName, rival.name || 'Si Putiang Beliung');
       setText(els.prepRivalTitle, rival.title ? `• ${rival.title}` : '');
       setText(els.prepRivalTaunt, rival.taunt ? `“${rival.taunt}”` : '');
+      updateRecipeWarningUi(profile);
     }
 
     async function loadConfig() {
@@ -463,6 +523,7 @@
       const duckName = els.inputDuckName ? els.inputDuckName.value.trim() : '';
       const playerName = els.inputPlayerName ? els.inputPlayerName.value.trim() : 'Pajoki Kamu';
 
+      if (audio && typeof audio.unlock === 'function') audio.unlock();
       state.isRaciking = true;
       if (els.btnRacik) {
         els.btnRacik.disabled = true;
@@ -475,12 +536,25 @@
         res.playerName = playerName || 'Pajoki Kamu';
         renderProfilePreview(res);
         const latency = res.meta && Number.isFinite(res.meta.latencyMs) ? ` (${res.meta.latencyMs}ms)` : '';
+        const statTotal = res.meta && Number.isFinite(res.meta.statTotal) ? res.meta.statTotal : null;
+        const isBadRecipe = res.recipeQuality === 'invalid' || (statTotal !== null && statTotal <= 10);
         setText(
           els.prepStatus,
-          res.fallback
-            ? `Fallback local-ai aktif${latency}`
-            : `Racikan siap dari ${res.source}${latency}!`
+          isBadRecipe
+            ? `⚠️ Racikan ngasal / bukan makanan! Stat itik sangat buruk (${statTotal ?? '?'}/27).`
+            : res.fallback
+              ? `Fallback local-ai aktif${latency}`
+              : `Racikan siap dari ${res.source}${latency}!`
         );
+        if (isBadRecipe) {
+          const toastMsg =
+            (typeof res.recipeWarning === 'string' && res.recipeWarning.trim()) ||
+            `⚠️ Racikan "${recipe || '(kosong)'}" ngasal / bukan makanan itik! Statistik itik jatuh ke ${statTotal ?? '?'}/27.`;
+          showToast(toastMsg, 'danger', 5500);
+          if (audio && typeof audio.playEmptyStamina === 'function') audio.playEmptyStamina();
+        } else {
+          hideToast();
+        }
       } finally {
         state.isRaciking = false;
         if (els.btnRacik) {
@@ -1413,11 +1487,18 @@
         els.prepForm.addEventListener('submit', handleRacikSubmit);
       }
 
+      if (els.inputRecipe) {
+        els.inputRecipe.addEventListener('input', () => {
+          els.inputRecipe.classList.remove('is-invalid');
+        });
+      }
+
       doc.querySelectorAll('.chip[data-recipe]').forEach((chip) => {
         chip.addEventListener('click', () => {
           const val = chip.getAttribute('data-recipe');
           if (val && els.inputRecipe) {
             els.inputRecipe.value = val;
+            els.inputRecipe.classList.remove('is-invalid');
           }
         });
       });

@@ -6,7 +6,13 @@ const {
   sanitizeHexColor,
   normalizeTurboEffect,
   normalizeWeatherCondition,
+  evaluateRecipeQuality,
+  buildRecipeWarningMessage,
   normalizeStats,
+  STAT_BAD_MIN,
+  STAT_BAD_MAX,
+  STAT_BAD_TOTAL_MIN,
+  STAT_BAD_TOTAL_MAX,
 } = require('./sanitize');
 
 function extractJsonText(rawText) {
@@ -249,9 +255,28 @@ async function callStructuredAI(config, params) {
   return null;
 }
 
-function normalizeRacikResponse(raw, fallbackData) {
+function normalizeRacikResponse(raw, fallbackData, recipeText) {
   const src = raw && typeof raw === 'object' ? raw : {};
-  const stats = normalizeStats(src.stats, fallbackData.stats);
+  const rawStatsObj = src.stats && typeof src.stats === 'object' && !Array.isArray(src.stats) ? src.stats : {};
+  const rawNums = ['launchPower', 'wingAgility', 'stamina', 'windResist'].map((k) => Number(rawStatsObj[k]));
+  const hasAllRawStats = rawNums.every((n) => Number.isFinite(n));
+  const rawSum = hasAllRawStats ? rawNums.reduce((acc, n) => acc + n, 0) : NaN;
+
+  const hasRecipeArg = typeof recipeText === 'string';
+  const assessment = hasRecipeArg ? evaluateRecipeQuality(recipeText) : null;
+  const isBadRecipe =
+    (hasRecipeArg && assessment.isHardInvalid) ||
+    (Number.isFinite(rawSum) && rawSum <= 12) ||
+    (hasRecipeArg && assessment.quality === 'unrecognized' && (!Number.isFinite(rawSum) || rawSum <= 16));
+
+  const stats = isBadRecipe
+    ? normalizeStats(src.stats, fallbackData.stats, {
+        minStat: STAT_BAD_MIN,
+        maxStat: STAT_BAD_MAX,
+        minTotal: STAT_BAD_TOTAL_MIN,
+        maxTotal: STAT_BAD_TOTAL_MAX,
+      })
+    : normalizeStats(src.stats, fallbackData.stats);
   const playerTotal = stats.launchPower + stats.wingAgility + stats.stamina + stats.windResist;
   const rawApp = src.appearance && typeof src.appearance === 'object' ? src.appearance : {};
   const rawTurbo = src.turboSkill && typeof src.turboSkill === 'object' ? src.turboSkill : {};
@@ -261,20 +286,49 @@ function normalizeRacikResponse(raw, fallbackData) {
   const effect = normalizeTurboEffect(rawTurbo.effect, fallbackData.turboSkill.effect);
   const rivalTurbo = normalizeTurboEffect(rawRival.turboEffect, fallbackData.rival.turboEffect);
   const weatherCond = normalizeWeatherCondition(rawWeather.condition, fallbackData.weather.condition);
+  const upstreamFooled = Boolean(hasRecipeArg && assessment.isHardInvalid && Number.isFinite(rawSum) && rawSum > 14);
+  const recipeWarning = isBadRecipe
+    ? buildRecipeWarningMessage(
+        assessment && assessment.isHardInvalid
+          ? assessment
+          : { reason: assessment ? assessment.reason : 'no_food_detected', matchedBad: assessment ? assessment.matchedBad : [] },
+        recipeText
+      )
+    : '';
+
+  const rivalStats = isBadRecipe
+    ? normalizeStats(rawRival.stats, fallbackData.rival.stats, {
+        minStat: 4,
+        maxStat: 9,
+        minTotal: 25,
+        maxTotal: 27,
+      })
+    : normalizeStats(rawRival.stats, fallbackData.rival.stats, {
+        minTotal: Math.max(23, playerTotal - 1),
+        maxTotal: Math.min(27, playerTotal + 1),
+      });
 
   return {
     duckName: sanitizeText(src.duckName, 48, fallbackData.duckName),
-    title: sanitizeText(src.title, 64, fallbackData.title),
+    title: upstreamFooled ? fallbackData.title : sanitizeText(src.title, 64, fallbackData.title),
     appearance: {
-      primaryColor: sanitizeHexColor(rawApp.primaryColor, fallbackData.appearance.primaryColor),
-      accentColor: sanitizeHexColor(rawApp.accentColor, fallbackData.appearance.accentColor),
-      accessory: sanitizeText(rawApp.accessory, 48, fallbackData.appearance.accessory),
+      primaryColor: upstreamFooled
+        ? fallbackData.appearance.primaryColor
+        : sanitizeHexColor(rawApp.primaryColor, fallbackData.appearance.primaryColor),
+      accentColor: upstreamFooled
+        ? fallbackData.appearance.accentColor
+        : sanitizeHexColor(rawApp.accentColor, fallbackData.appearance.accentColor),
+      accessory: upstreamFooled
+        ? fallbackData.appearance.accessory
+        : sanitizeText(rawApp.accessory, 48, fallbackData.appearance.accessory),
     },
     stats,
     turboSkill: {
-      name: sanitizeText(rawTurbo.name, 48, fallbackData.turboSkill.name),
+      name: upstreamFooled ? fallbackData.turboSkill.name : sanitizeText(rawTurbo.name, 48, fallbackData.turboSkill.name),
       effect,
-      description: sanitizeText(rawTurbo.description, 160, fallbackData.turboSkill.description),
+      description: upstreamFooled
+        ? fallbackData.turboSkill.description
+        : sanitizeText(rawTurbo.description, 160, fallbackData.turboSkill.description),
     },
     weather: {
       condition: weatherCond,
@@ -282,16 +336,19 @@ function normalizeRacikResponse(raw, fallbackData) {
       windStrength: clampInt(rawWeather.windStrength, 1, 10, fallbackData.weather.windStrength),
       description: sanitizeText(rawWeather.description, 160, fallbackData.weather.description),
     },
-    coachQuote: sanitizeText(src.coachQuote, 180, fallbackData.coachQuote),
+    coachQuote: upstreamFooled
+      ? fallbackData.coachQuote
+      : sanitizeText(src.coachQuote, 180, fallbackData.coachQuote),
+    recipeQuality: isBadRecipe ? 'invalid' : 'valid',
+    recipeReason: isBadRecipe ? (assessment && assessment.isHardInvalid ? assessment.reason : 'ai_rejected_recipe') : 'ok',
+    recipeWarning,
+    matchedBad: isBadRecipe && assessment ? assessment.matchedBad : [],
     rival: {
       name: sanitizeText(rawRival.name, 48, fallbackData.rival.name),
       title: sanitizeText(rawRival.title, 64, fallbackData.rival.title),
       strategy: sanitizeText(rawRival.strategy, 160, fallbackData.rival.strategy),
       taunt: sanitizeText(rawRival.taunt, 160, fallbackData.rival.taunt),
-      stats: normalizeStats(rawRival.stats, fallbackData.rival.stats, {
-        minTotal: Math.max(23, playerTotal - 1),
-        maxTotal: Math.min(27, playerTotal + 1),
-      }),
+      stats: rivalStats,
       turboEffect: rivalTurbo,
     },
   };
