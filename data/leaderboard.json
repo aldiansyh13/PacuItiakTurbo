@@ -1,0 +1,62 @@
+[
+  {
+    "id": "seed-1",
+    "playerName": "Datuak Sati",
+    "duckName": "Si Kumbang Harau",
+    "recipe": "Beras pulut hitam, jahe merah Payakumbuh, madu hutan lembah",
+    "turboName": "Kilek Ngalau",
+    "timeMs": 19840,
+    "timeSeconds": 19.84,
+    "rank": 1,
+    "source": "local-ai",
+    "createdAt": "2026-12-19T03:00:00.000Z"
+  },
+  {
+    "id": "seed-2",
+    "playerName": "Uni Salma",
+    "duckName": "Si Marawa Kilat",
+    "recipe": "Jagung pipil, kunyit hangat, kelapa parut sangrai",
+    "turboName": "Sayok Marawa",
+    "timeMs": 21450,
+    "timeSeconds": 21.45,
+    "rank": 1,
+    "source": "local-ai",
+    "createdAt": "2026-12-19T03:15:00.000Z"
+  },
+  {
+    "id": "seed-3",
+    "playerName": "Uda Riko",
+    "duckName": "Si Pucuak Angin",
+    "recipe": "Dedak halus, daun kelor, gula aren Minang",
+    "turboName": "Angin Singgalang",
+    "timeMs": 23120,
+    "timeSeconds": 23.12,
+    "rank": 1,
+    "source": "local-ai",
+    "createdAt": "2026-12-19T03:30:00.000Z"
+  },
+  {
+    "id": "seed-4",
+    "playerName": "Mak Buyuang",
+    "duckName": "Si Lado Mudo",
+    "recipe": "Lado hijau muda, beras merah, air embun pagi sawah",
+    "turboName": "Lajang Padeh",
+    "timeMs": 25080,
+    "timeSeconds": 25.08,
+    "rank": 1,
+    "source": "local-ai",
+    "createdAt": "2026-12-19T03:45:00.000Z"
+  },
+  {
+    "id": "seed-5",
+    "playerName": "Bujang Lapuak",
+    "duckName": "Si Balang Sawah",
+    "recipe": "Padi gabah emas, temulawak, kacang hijau rebus",
+    "turboName": "Padi Ameh",
+    "timeMs": 27400,
+    "timeSeconds": 27.4,
+    "rank": 1,
+    "source": "local-ai",
+    "createdAt": "2026-12-19T04:00:00.000Z"
+  }
+]

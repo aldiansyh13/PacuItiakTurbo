@@ -106,14 +106,14 @@ Aturan kerja wajib:
 - `data/leaderboard.json`
 
 **Daftar Tugas Detail:**
-- [ ] Merawat 4 endpoint utama di `server.js`:
+- [x] Merawat 4 endpoint utama di `server.js`:
   - `GET /api/config` (status mode AI aktif: `gemini`, `openai`, atau `local-ai`)
   - `POST /api/racik-itiak` (mengubah resep bebas pemain → JSON statistik itik, skill Turbo, cuaca Harau, kutipan pelatih, & **Rival Nemesis AI**)
   - `POST /api/komentator` (mengubah telemetri akhir balapan → komentar jenaka Bahasa Indonesia + logat Minang, judul gelar, & tips *Tuo Itiak*)
   - `GET / POST /api/leaderboard` (menyimpan Top 5 rekor tercepat ke `data/leaderboard.json`)
-- [ ] Mengoptimalkan *system prompt* dan skema JSON Gemini agar respons cepat (< 3 detik), tidak pernah menghasilkan nilai di luar batas (`clampInt`, `normalizeStats`), dan aman dari karakter aneh.
-- [ ] Menguji skenario kegagalan jaringan / API timeout (`AI_TIMEOUT_MS`) sehingga server otomatis jatuh dengan mulus ke mesin fallback lokal (`local-ai`) tanpa membuat layar pemain hang.
-- [ ] Memastikan `serveStatic` di `server.js` melayani semua aset termasuk `.svg`, `.png`, `.jpg`, `.webp` di `public/images/encyclopedia/` dengan header `Content-Type` yang tepat.
+- [x] Mengoptimalkan *system prompt* dan skema JSON Gemini agar respons cepat (< 3 detik), tidak pernah menghasilkan nilai di luar batas (`clampInt`, `normalizeStats`), dan aman dari karakter aneh.
+- [x] Menguji skenario kegagalan jaringan / API timeout (`AI_TIMEOUT_MS`) sehingga server otomatis jatuh dengan mulus ke mesin fallback lokal (`local-ai`) tanpa membuat layar pemain hang.
+- [x] Memastikan `serveStatic` di `server.js` melayani semua aset termasuk `.svg`, `.png`, `.jpg`, `.webp` di `public/images/encyclopedia/` dengan header `Content-Type` yang tepat.
 
 **Output / Deliverable:**
 - Backend Node.js tanpa dependensi eksternal (`npm start`), integrasi Gemini Live yang terverifikasi lewat `curl`/`Invoke-RestMethod`, dan papan skor persisten.
