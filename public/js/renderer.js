@@ -276,11 +276,11 @@
       [0.0, 0.72],
     ];
     const rightArmPoly = [
-      [0.63, 0.405],
+      [0.64, 0.405],
       [1.0, 0.39],
-      [1.0, 0.72],
-      [0.705, 0.72],
-      [0.685, 0.545],
+      [1.0, 0.71],
+      [0.74, 0.71],
+      [0.715, 0.545],
     ];
 
     try {
@@ -521,8 +521,8 @@
 
     let cursorX = -95;
     while (cursorX < 15600) {
-      const nearStartFestive = cursorX >= 390 && cursorX <= 690;
-      const nearFinishFestive = cursorX >= 11650 && cursorX <= 12550;
+      const nearStartFestive = cursorX >= 390 && cursorX <= 720;
+      const nearFinishFestive = cursorX >= 13850 && cursorX <= 14650;
       const clusterSize = nearStartFestive || nearFinishFestive ? 4 + Math.floor(rng() * 3) : pickClusterSize();
 
       for (let i = 0; i < clusterSize; i += 1) {
@@ -973,7 +973,8 @@
 
     _drawSpectatorsOnPematang(ctx, cameraX, animTime, phase, embY) {
       const w = this.viewport.width;
-      const worldParallax = cameraX * 0.85;
+      // Kunci 1:1 terhadap dunia (cameraX) agar penonton diam mantap di tanah dan TIDAK ikut meluncur mengikuti kamera!
+      const worldParallax = cameraX;
       const energy = phase === 'finished' ? 1.45 : phase === 'racing' || phase === 'throwing' ? 1.2 : 0.95;
       const stageClearMin = 42 - cameraX;
       const stageClearMax = 382 - cameraX;
@@ -2472,25 +2473,27 @@
         const sweetLeft = clamp(0.54 - sweetHW, 0, 1, 0.412);
         const sweetRight = clamp(0.54 + sweetHW, 0, 1, 0.668);
 
-        ctx.fillStyle = 'rgba(24, 24, 27, 0.85)';
+        ctx.fillStyle = 'rgba(24, 24, 27, 0.86)';
         roundedRectPath(ctx, mx - 24, my - 46, meterW + 48, 108, 14);
         ctx.fill();
-        ctx.strokeStyle = '#eab308';
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = state.startSignalFired ? '#4ade80' : '#eab308';
+        ctx.lineWidth = state.startSignalFired ? 2.5 : 2;
         ctx.stroke();
 
-        ctx.fillStyle = state.startSignalFired ? '#fca5a5' : '#fef3c7';
+        ctx.fillStyle = state.startSignalFired ? '#86efac' : '#fde68a';
         ctx.font = 'bold 14px sans-serif';
         ctx.textAlign = 'center';
         const launchTitle = state.startSignalFired
-          ? 'LAPEH! LAWAN SUDAH TERBANG — TEKAN SPASI!'
+          ? 'LAPEH! TEKAN SPASI / KLIK SEKARANG!'
           : state.time < 1.2
-            ? 'CIEK... SIAPKAN LEMPARAN — TEKAN SPASI!'
+            ? 'CIEK (1)... TUNGGU ABA-ABA LAPEH!'
             : state.time < 2.4
-              ? 'DUO... BIDIK ZONA EMAS — TEKAN SPASI!'
-              : 'TIGO... LAPEH! TEKAN SPASI SEKARANG!';
+              ? 'DUO (2)... TUNGGU ABA-ABA LAPEH!'
+              : 'TIGO (3)... BERSIAP LEMPAR!';
         ctx.fillText(launchTitle, w * 0.5, my - 16);
 
+        ctx.save();
+        if (!state.startSignalFired) ctx.globalAlpha = 0.52;
         ctx.fillStyle = '#27272a';
         roundedRectPath(ctx, mx, my, meterW, meterH, 8);
         ctx.fill();
@@ -2498,16 +2501,21 @@
         // Exact sweet zone centered at 0.54 +/- sweetHalfWidth
         const sweetStart = mx + meterW * sweetLeft;
         const sweetW = Math.max(8, meterW * (sweetRight - sweetLeft));
-        ctx.fillStyle = '#22c55e';
+        ctx.fillStyle = state.startSignalFired ? '#22c55e' : '#a16207';
         ctx.fillRect(sweetStart, my + 2, sweetW, meterH - 4);
-
-        ctx.fillStyle = '#facc15';
-        ctx.font = 'bold 11px sans-serif';
-        ctx.fillText('SEMPURNA', sweetStart + sweetW * 0.5, my + 44);
 
         const ptrX = mx + meterVal * meterW;
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(ptrX - 3, my - 4, 6, meterH + 8);
+        ctx.restore();
+
+        ctx.fillStyle = state.startSignalFired ? '#facc15' : '#cbd5e1';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.fillText(
+          state.startSignalFired ? 'SEMPURNA' : 'TERKUNCI — TUNGGU KATA "LAPEH!"',
+          state.startSignalFired ? sweetStart + sweetW * 0.5 : w * 0.5,
+          my + 44
+        );
       } else if (phase === 'throwing') {
         ctx.fillStyle = 'rgba(24, 24, 27, 0.82)';
         roundedRectPath(ctx, w * 0.5 - 200, 120, 400, 54, 12);
@@ -2582,7 +2590,17 @@
     RaceRenderer,
     drawRace,
     getThrowerHandPos,
+    computePajokiThrowArmRot,
     resolvePlayerDuckSpriteKey,
+    getSharedSpriteStore,
+    isSpriteReady,
+    getRiggedDuckLayers,
+    getRiggedNpcLayers,
+    getRiggedPajokiLayers,
+    drawWavingMarawaFlag,
+    drawMarawaBanner,
+    drawPucuakRabuangTrim,
+    roundedRectPath,
     SPRITE_MANIFEST,
     VIEWPORT,
     MARAWA_COLORS,

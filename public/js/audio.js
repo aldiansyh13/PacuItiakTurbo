@@ -14,6 +14,7 @@
   const decodedBufferCache = new Map();
   const rawBgmBytesCache = new Map();
   let activeBufferSource = null;
+  let activeVoiceResolver = null;
 
   // BGM Track Player + Auto-Ducking agar suara komentator selalu paling jelas
   let bgmSourceNode = null;
@@ -503,21 +504,22 @@
   function startCutsceneBgmLoop() {
     stopBgm();
     if (muted) return;
-    ensureContext();
+    if (!ensureContext()) return;
     bgmStep = 0;
     const playStep = () => {
       if (muted) return;
+      const mult = bgmDucked ? 0.38 : 0.85;
       const note = HARVEST_TALEMPONG[bgmStep % HARVEST_TALEMPONG.length];
-      tone(note, 0.24, 'triangle', 0.12);
-      tone(note * 1.5, 0.14, 'sine', 0.05);
-      tone(note * 2, 0.09, 'sine', 0.026);
+      tone(note, 0.24, 'triangle', 0.095 * mult);
+      tone(note * 1.5, 0.14, 'sine', 0.04 * mult);
+      tone(note * 2, 0.09, 'sine', 0.02 * mult);
       if (bgmStep % 3 === 0) {
-        tone(118, 0.19, 'sine', 0.14, 74);
+        tone(118, 0.19, 'sine', 0.11 * mult, 74);
       } else if (bgmStep % 3 === 2) {
-        tone(178, 0.11, 'triangle', 0.07, 128);
+        tone(178, 0.11, 'triangle', 0.055 * mult, 128);
       }
       if (bgmStep % 6 === 0) {
-        tone(196, 0.5, 'sine', 0.1, 188);
+        tone(196, 0.5, 'sine', 0.075 * mult, 188);
       }
       bgmStep += 1;
     };
@@ -790,6 +792,11 @@
       } catch {}
       activeShoutAudio = null;
     }
+    if (activeVoiceResolver) {
+      const fn = activeVoiceResolver;
+      activeVoiceResolver = null;
+      try { fn(false); } catch {}
+    }
   }
 
   function stopCommentaryAudio() {
@@ -810,7 +817,7 @@
     }
   }
 
-  async function playUrlViaWebAudio(url, volume = VOICE_BOOST_GAIN, token = null) {
+  async function playUrlViaWebAudio(url, volume = VOICE_BOOST_GAIN, token = null, playbackRate = 1.0) {
     const ac = ensureContext();
     if (!ac || !isHttpOrigin()) return false;
     try {
@@ -828,6 +835,7 @@
       const gain = ac.createGain();
       gain.gain.value = volume;
       src.buffer = buf;
+      src.playbackRate.value = Math.max(0.75, Math.min(2.0, Number(playbackRate) || 1.0));
       src.connect(gain);
       gain.connect(getOutputNode(ac));
       activeBufferSource = src;
@@ -837,8 +845,10 @@
           if (done) return;
           done = true;
           if (activeBufferSource === src) activeBufferSource = null;
+          if (activeVoiceResolver === finish) activeVoiceResolver = null;
           resolve(ok);
         };
+        activeVoiceResolver = finish;
         src.onended = () => finish(true);
         src.start(0);
       });
@@ -847,10 +857,10 @@
     }
   }
 
-  async function playAudioUrl(url, volume = VOICE_BOOST_GAIN, slot = 'shout', token = null) {
+  async function playAudioUrl(url, volume = VOICE_BOOST_GAIN, slot = 'shout', token = null, playbackRate = 1.0) {
     if (muted || !url || (token !== null && token !== voiceRunToken)) return false;
     if (slot === 'shout' && isHttpOrigin()) {
-      const ok = await playUrlViaWebAudio(url, volume, token);
+      const ok = await playUrlViaWebAudio(url, volume, token, playbackRate);
       if (ok) return true;
       if (muted || (token !== null && token !== voiceRunToken)) return false;
     }
@@ -862,6 +872,7 @@
       }
       const audio = new AudioCtor(url);
       audio.volume = Math.max(0, Math.min(1, volume));
+      audio.playbackRate = Math.max(0.75, Math.min(2.0, Number(playbackRate) || 1.0));
       if (slot === 'shout') activeShoutAudio = audio;
       else activeCommentaryAudio = audio;
 
@@ -871,8 +882,10 @@
         settled = true;
         if (slot === 'shout' && activeShoutAudio === audio) activeShoutAudio = null;
         if (slot === 'commentary' && activeCommentaryAudio === audio) activeCommentaryAudio = null;
+        if (activeVoiceResolver === done) activeVoiceResolver = null;
         resolve(ok);
       };
+      activeVoiceResolver = done;
       audio.onended = () => done(true);
       audio.onerror = () => done(false);
       audio.play().catch(() => done(false));
@@ -1594,6 +1607,43 @@
         priority: 0
       });
       return chosen;
+    },
+
+    // Dipakai oleh Cutscene Budaya untuk memutar 1 dialog penuh sampai selesai 100% tanpa pernah terpotong
+    async playCutsceneClip(id, kind = 'shouts', opts = {}) {
+      if (muted) return false;
+      if (!manifestLoaded) {
+        await refreshManifest();
+      }
+      const url = getFileUrl(id, kind);
+      if (!url) return false;
+      finishAudioLock = false;
+      clearVoiceQueue(true);
+      const token = voiceRunToken;
+      voicePlaying = true;
+      setBgmDucking(true);
+      const rate = Math.max(0.75, Math.min(2.0, Number(opts.playbackRate) || 1.0));
+      try {
+        return await playAudioUrl(url, VOICE_BOOST_GAIN, 'shout', token, rate);
+      } finally {
+        if (token === voiceRunToken) {
+          voicePlaying = false;
+          lastVoiceEndedAt = Date.now();
+          setBgmDucking(false);
+        }
+      }
+    },
+
+    setActiveVoicePlaybackRate(rate = 1.0) {
+      const clamped = Math.max(0.75, Math.min(2.0, Number(rate) || 1.0));
+      if (activeBufferSource && ctx) {
+        try {
+          activeBufferSource.playbackRate.setTargetAtTime(clamped, ctx.currentTime, 0.06);
+        } catch {}
+      }
+      if (activeShoutAudio) {
+        try { activeShoutAudio.playbackRate = clamped; } catch {}
+      }
     },
 
     // Dipakai oleh Studio Audio & Cutscene untuk memutar 1 file langsung

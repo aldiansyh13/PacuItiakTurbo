@@ -1,0 +1,11 @@
+# Environment secrets (JANGAN PERNAH di-commit!)
+.env
+.env.*
+!.env.example
+
+# Dependencies & OS / Editor temp files
+node_modules/
+.DS_Store
+Thumbs.db
+*.log
+public/audio.zip

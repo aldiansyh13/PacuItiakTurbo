@@ -438,6 +438,7 @@
       this.launchBoostTimer = 0;
       this.pendingLaunch = null;
       this.emptyWarnCooldown = 0;
+      this.earlyLaunchWarnCooldown = 0;
       this.eliminated = false;
       this.leftAtStart = false;
       this.shakeTime = 0;
@@ -778,6 +779,25 @@
       }
 
       if (this.phase === PHASES.LAUNCHING) {
+        // Kunci lemparan selama aba-aba "Ciek... duo... tigo..." belum sampai kata "LAPEH!"
+        if (!this.startSignalFired) {
+          const remainingSec = Math.max(0, Number((this.startSignalTime - this.time).toFixed(2)));
+          if (this.earlyLaunchWarnCooldown <= 0) {
+            this.earlyLaunchWarnCooldown = 0.55;
+            this._playAudio('playEmptyStamina');
+            this.addPopup(
+              'TUNGGU LAPEH!',
+              this.playerThrower.baseX + 18,
+              this.playerThrower.baseY - 148,
+              '#fbbf24'
+            );
+            if (this.cb.onTicker) {
+              this.cb.onTicker('Tunggu aba-aba "LAPEH!" dulu, sanak! Belum boleh lempar!');
+            }
+          }
+          return { ok: false, reason: 'countdown', phase: this.phase, remainingSec };
+        }
+
         const distFromSweet = Math.abs(this.launchMeter - CONSTANTS.SWEET_CENTER);
         const perfect = distFromSweet <= this.phys.sweetHalfWidth;
         const good = distFromSweet <= this.phys.sweetHalfWidth + 0.13;
@@ -1037,6 +1057,7 @@
       this.time += dt;
       if (this.shakeTime > 0) this.shakeTime = Math.max(0, this.shakeTime - dt);
       if (this.emptyWarnCooldown > 0) this.emptyWarnCooldown = Math.max(0, this.emptyWarnCooldown - dt);
+      if (this.earlyLaunchWarnCooldown > 0) this.earlyLaunchWarnCooldown = Math.max(0, this.earlyLaunchWarnCooldown - dt);
 
       // Update knocked-out obstacles, particles, and popups
       for (const item of this.entities) {

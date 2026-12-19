@@ -349,12 +349,12 @@
     },
     {
       id: 'komentator_nabrak',
-      label: 'Komentar Lucu (Sering Nabrak Rintangan)',
-      displayText: 'Tasangkuik-sangkuik, sampai juo finish dang!',
-      text: 'TASANGKUIK-SANGKUIK, SAMPAI JUO FINISH DANG!',
-      ttsTextGemini: '<shout> TASANGKUIK-SANGKUIK, SAMPAI JUO FINISH, DANG!',
+      label: 'Komentar Lucu (Lambat / Sering Nabrak / Tereliminasi)',
+      displayText: 'Ndeh, balambin lo paja ko!',
+      text: 'NDEH, BALAMBIN LO PAJA KO!',
+      ttsTextGemini: '<shout> NDEH! BALAMBIN LO PAJA KO!',
       voice: 'Algenib',
-      style: 'shouting loudly, hilariously, and energetically like a lively Minangkabau race announcer amazed that a duck kept hitting obstacles yet still reached the finish line'
+      style: 'shouting loudly, hilariously, and energetically like a lively Indonesian race announcer from Payakumbuh laughing in disbelief, fast upbeat bouncy rhythm, crisp clear pronunciation of every exact consonant: say "Ndeh" cleanly and say "balambin" strictly ending in a clear "n" sound (ba-lam-bin, never change it to balambiak), lively expressive delivery'
     },
     {
       id: 'komentator_start',
@@ -403,6 +403,8 @@
   const BROWSER_MINANG_ACCENT_RULES = [
     [/\bondeh\b/gi, 'ondéh'],
     [/\bondeee+h\b/gi, 'ondéééh'],
+    [/\bndeh\b/gi, 'ndéh'],
+    [/\bndeee+h\b/gi, 'ndéééh'],
     [/\bmandeh\b/gi, 'mandéh'],
     [/\bse\b/gi, 'sé'],
     [/\bden\b/gi, 'dén'],

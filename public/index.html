@@ -486,12 +486,53 @@
     </div>
   </div>
 
-  <!-- Urutan Skrip Wajib: AudioCatalog -> Audio -> Renderer -> Game -> AIClient -> Main -->
-  <script src="/js/audio-catalog.js?v=20261219-8"></script>
-  <script src="/js/audio.js?v=20261219-8"></script>
-  <script src="/js/renderer.js?v=20261219-8"></script>
-  <script src="/js/game.js?v=20261219-8"></script>
-  <script src="/js/ai-client.js?v=20261219-8"></script>
-  <script src="/js/main.js?v=20261219-8"></script>
+  <!-- ========================================================= -->
+  <!-- OVERLAY CUTSCENE BUDAYA: ALEK PANEN -> PACU ITIAK          -->
+  <!-- ========================================================= -->
+  <div id="cutscene-overlay" class="cutscene-overlay" role="dialog" aria-modal="true" aria-label="Cutscene Budaya Alek Panen Pacu Itiak" hidden>
+    <div class="cutscene-frame">
+      <div class="cutscene-topbar">
+        <div class="cutscene-title-group">
+          <span class="badge badge-gold">🌾 KISAH BUDAYA PAYAKUMBUH</span>
+          <div id="cutscene-dots" class="cutscene-dots" aria-hidden="true"></div>
+        </div>
+        <div class="cutscene-controls">
+          <button id="btn-ff-cutscene" type="button" class="btn btn-ghost btn-sm" title="Percepat Cutscene 2x">
+            ⏩ 1x
+          </button>
+          <button id="btn-skip-cutscene" type="button" class="btn btn-secondary btn-sm">
+            Lewati Cutscene ⏭️
+          </button>
+        </div>
+      </div>
+
+      <div class="cutscene-canvas-wrap">
+        <canvas id="cutscene-canvas" width="1280" height="720" aria-label="Animasi Cutscene Pesta Panen dan Pacu Itiak"></canvas>
+
+        <div class="cutscene-subtitles" role="status" aria-live="polite">
+          <div class="cutscene-status-row">
+            <span id="cutscene-speaker-badge" class="cutscene-speaker-badge">🌾 PESTA PANEN PAYAKUMBUH</span>
+            <span id="cutscene-status-indicator" class="cutscene-status-indicator">🔊 Sedang berbicara...</span>
+          </div>
+          <p id="cutscene-line-minang" class="cutscene-line-minang">
+            Alhamdulillah! Panen padi awak lancar dan rancak bana!
+          </p>
+          <p id="cutscene-line-indo" class="cutscene-line-indo">
+            Alhamdulillah! Panen padi kita lancar dan melimpah sekali!
+          </p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Urutan Skrip Wajib: AudioCatalog -> Audio -> Renderer -> CutsceneData -> Cutscene -> Game -> AIClient -> Main -->
+  <script src="/js/audio-catalog.js?v=20261220-1"></script>
+  <script src="/js/audio.js?v=20261220-1"></script>
+  <script src="/js/renderer.js?v=20261220-1"></script>
+  <script src="/js/cutscene-data.js?v=20261220-1"></script>
+  <script src="/js/cutscene.js?v=20261220-1"></script>
+  <script src="/js/game.js?v=20261220-1"></script>
+  <script src="/js/ai-client.js?v=20261220-1"></script>
+  <script src="/js/main.js?v=20261220-1"></script>
 </body>
 </html>

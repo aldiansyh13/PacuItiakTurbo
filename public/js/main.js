@@ -280,6 +280,16 @@
       encUploadPreview: $('enc-upload-preview'),
       btnEncSave: $('btn-enc-save'),
       btnEncCancel: $('btn-enc-cancel'),
+
+      cutsceneOverlay: $('cutscene-overlay'),
+      cutsceneCanvas: $('cutscene-canvas'),
+      cutsceneSpeakerBadge: $('cutscene-speaker-badge'),
+      cutsceneStatusIndicator: $('cutscene-status-indicator'),
+      cutsceneLineMinang: $('cutscene-line-minang'),
+      cutsceneLineIndo: $('cutscene-line-indo'),
+      cutsceneDots: $('cutscene-dots'),
+      btnFfCutscene: $('btn-ff-cutscene'),
+      btnSkipCutscene: $('btn-skip-cutscene'),
     };
 
     const aiClient =
@@ -338,6 +348,8 @@
       lastTouchTurboTs: 0,
       lastLaunchTickTs: 0,
       shoutHideTimer: null,
+      cutsceneActive: false,
+      cutscenePlayer: null,
     };
 
     function getStorage() {
@@ -713,7 +725,12 @@
       }
 
       if (els.btnTouchFlapLabel) {
-        els.btnTouchFlapLabel.textContent = snapshot.phase === 'launching' ? '🎯 LEMPAR!' : '🪽 KEPAK';
+        els.btnTouchFlapLabel.textContent =
+          snapshot.phase === 'launching'
+            ? snapshot.startSignalFired
+              ? '🎯 LAPEH! LEMPAR!'
+              : '⏳ TUNGGU LAPEH...'
+            : '🪽 KEPAK';
       }
 
       if (els.hudPhaseBanner) {
@@ -723,14 +740,14 @@
             els.hudPhaseBanner.textContent =
               finCount > 0
                 ? '🚨 Lawan sudah finis — tekan SPASI!'
-                : '🚨 LAPEH! Tekan SPASI sekarang!';
+                : '🟢 LAPEH! Tekan SPASI / Tap LEMPAR sekarang!';
+            const nowTs = Date.now();
+            if (nowTs - state.lastLaunchTickTs >= 240) {
+              state.lastLaunchTickTs = nowTs;
+              playAudioSafe('playLaunchTick', snapshot.launchMeter);
+            }
           } else {
-            els.hudPhaseBanner.textContent = 'Tekan SPASI di zona emas untuk lempar!';
-          }
-          const nowTs = Date.now();
-          if (nowTs - state.lastLaunchTickTs >= 240) {
-            state.lastLaunchTickTs = nowTs;
-            playAudioSafe('playLaunchTick', snapshot.launchMeter);
+            els.hudPhaseBanner.textContent = '⏳ Tunggu aba-aba 1... 2... 3... LAPEH!';
           }
         } else if (snapshot.phase === 'throwing') {
           els.hudPhaseBanner.textContent = 'Itiak meluncur!';
@@ -754,7 +771,110 @@
       }
     }
 
+    function syncCutsceneFfButton(multiplier = 1) {
+      if (!els.btnFfCutscene) return;
+      const isFast = multiplier >= 1.5;
+      els.btnFfCutscene.classList.toggle('is-active', isFast);
+      els.btnFfCutscene.textContent = isFast ? '⏩ 2x (Aktif)' : '⏩ 1x';
+      els.btnFfCutscene.setAttribute('aria-pressed', isFast ? 'true' : 'false');
+    }
+
+    function updateCutsceneTypewriter(payload) {
+      if (!payload) return;
+      const text = payload.revealedMinang || '';
+      setText(els.cutsceneLineMinang, text ? `“${text}”` : '“…”');
+      if (els.cutsceneStatusIndicator) {
+        const status = payload.statusText || (payload.done ? '✨ Lanjut adegan berikutnya...' : '🔊 Sedang berbicara...');
+        els.cutsceneStatusIndicator.textContent = status;
+        els.cutsceneStatusIndicator.classList.toggle('is-ready', Boolean(payload.done && status.includes('Lanjut')));
+      }
+    }
+
+    function updateCutsceneHud(beat, index, total) {
+      if (!beat) return;
+      const dlg = beat.dialogue || {};
+      const badge = dlg.badge || beat.badge || beat.speaker || '🌾 PESTA PANEN';
+      const minang = dlg.minang || beat.lineMinang || '';
+      const indo = dlg.indo || beat.lineIndo || '';
+      setText(els.cutsceneSpeakerBadge, badge);
+      setText(els.cutsceneLineMinang, minang ? `“${minang.slice(0, Math.min(24, minang.length))}…”` : '');
+      setText(els.cutsceneLineIndo, indo);
+      if (els.cutsceneStatusIndicator) {
+        els.cutsceneStatusIndicator.textContent = '🔊 Sedang berbicara...';
+        els.cutsceneStatusIndicator.classList.remove('is-ready');
+      }
+      if (els.cutsceneDots) {
+        els.cutsceneDots.innerHTML = '';
+        for (let i = 0; i < total; i += 1) {
+          const dot = doc.createElement('span');
+          dot.className = 'cutscene-dot' + (i < index ? ' done' : i === index ? ' active' : '');
+          els.cutsceneDots.appendChild(dot);
+        }
+      }
+    }
+
+    function toggleCutsceneFastForward() {
+      if (!state.cutsceneActive || !state.cutscenePlayer || typeof state.cutscenePlayer.setSpeedMultiplier !== 'function') {
+        return 1;
+      }
+      const cur = typeof state.cutscenePlayer.getSpeedMultiplier === 'function' ? state.cutscenePlayer.getSpeedMultiplier() : 1;
+      const next = cur >= 1.5 ? 1 : 2;
+      const applied = state.cutscenePlayer.setSpeedMultiplier(next);
+      syncCutsceneFfButton(applied);
+      return applied;
+    }
+
+    function skipCutscene() {
+      if (!state.cutsceneActive) return false;
+      state.cutsceneActive = false;
+      if (state.cutscenePlayer && typeof state.cutscenePlayer.stop === 'function') {
+        state.cutscenePlayer.stop();
+      }
+      syncCutsceneFfButton(1);
+      if (els.cutsceneOverlay) els.cutsceneOverlay.hidden = true;
+      return true;
+    }
+
+    async function startRaceWithCutscene() {
+      if (!PacuItiak.Cutscene || typeof PacuItiak.Cutscene.createCutscenePlayer !== 'function' || !els.cutsceneOverlay || !els.cutsceneCanvas) {
+        return startRace();
+      }
+      if (state.cutsceneActive) return false;
+
+      ensureAudioUnlocked();
+      stopRecipeVoice();
+      closeAllModals();
+      if (audio && typeof audio.resetRaceAudioState === 'function') {
+        audio.resetRaceAudioState();
+      }
+
+      state.cutsceneActive = true;
+      syncCutsceneFfButton(1);
+      els.cutsceneOverlay.hidden = false;
+
+      const player = PacuItiak.Cutscene.createCutscenePlayer({
+        canvas: els.cutsceneCanvas,
+        audio,
+        onSceneChange: (beat, idx, total) => updateCutsceneHud(beat, idx, total),
+        onTypewriterUpdate: (payload) => updateCutsceneTypewriter(payload),
+      });
+      state.cutscenePlayer = player;
+
+      try {
+        await player.play();
+      } finally {
+        state.cutsceneActive = false;
+        syncCutsceneFfButton(1);
+        if (els.cutsceneOverlay) els.cutsceneOverlay.hidden = true;
+      }
+
+      return startRace();
+    }
+
     function startRace() {
+      if (state.cutsceneActive) {
+        skipCutscene();
+      }
       if (!PacuItiak.Game || typeof PacuItiak.Game.RaceEngine !== 'function') {
         setText(els.prepStatus, 'Engine balapan belum termuat.');
         return false;
@@ -1676,7 +1796,15 @@
       }
 
       if (els.btnStartRace) {
-        els.btnStartRace.addEventListener('click', startRace);
+        els.btnStartRace.addEventListener('click', startRaceWithCutscene);
+      }
+
+      if (els.btnFfCutscene) {
+        els.btnFfCutscene.addEventListener('click', toggleCutsceneFastForward);
+      }
+
+      if (els.btnSkipCutscene) {
+        els.btnSkipCutscene.addEventListener('click', skipCutscene);
       }
 
       if (els.btnVoiceTurbo) {
@@ -1921,6 +2049,10 @@
       if (scope && typeof scope.addEventListener === 'function') {
         scope.addEventListener('keydown', (e) => {
           if (e.key === 'Escape') {
+            if (state.cutsceneActive) {
+              skipCutscene();
+              return;
+            }
             if (state.activeModal) {
               closeAllModals();
             } else if (state.activeScreen === 'home' && state.homeView === 'confirm') {
@@ -1928,6 +2060,7 @@
             }
             return;
           }
+          if (state.cutsceneActive) return;
           if (state.activeModal === 'modal-encyclopedia') {
             const targetTag = e.target && e.target.tagName ? String(e.target.tagName).toUpperCase() : '';
             if (targetTag !== 'INPUT' && targetTag !== 'TEXTAREA') {
@@ -1975,6 +2108,9 @@
       renderProfilePreview,
       handleRacikSubmit,
       startRace,
+      startRaceWithCutscene,
+      toggleCutsceneFastForward,
+      skipCutscene,
       updateRaceHud,
       showPodium,
       toggleRecipeVoice,
