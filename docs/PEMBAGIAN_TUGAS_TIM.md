@@ -143,10 +143,10 @@ Aturan kerja wajib:
 - `README.md` (catatan demo & presentasi)
 
 **Daftar Tugas Detail:**
-- [ ] Merawat alur 3 layar utama (`#screen-prep`, `#screen-race`, `#screen-podium`) beserta HUD atas/bawah, kontrol sentuh mobile (`KEPAK` & `TURBO`), dan kontrol suara mic (`Bicara Resep` & teriak `TURBO`).
-- [ ] Menyempurnakan tampilan modal interaktif: **Inspektor `🔍 JSON AI`**, **Top 5 Papan Skor**, dan **Ensiklopedia Mini 1-per-1** (termasuk alur upload/drag-drop/URL gambar hasil kolaborasi dengan **Azmi**).
-- [ ] Menjaga ketahanan `showPodium()` dan `ai-client.js` agar telemetri, komentar AI, dan papan skor selalu tampil utuh baik saat menang, kalah, maupun tereliminasi.
-- [ ] Melakukan **QA End-to-End** lintas ukuran layar (desktop 1280×720 & mobile) serta memeriksa tidak ada error di DevTools Console.
+- [x] Merawat alur 3 layar utama (`#screen-prep`, `#screen-race`, `#screen-podium`) beserta HUD atas/bawah, kontrol sentuh mobile (`KEPAK` & `TURBO`), dan kontrol suara mic (`Bicara Resep` & teriak `TURBO`).
+- [x] Menyempurnakan tampilan modal interaktif: **Inspektor `🔍 JSON AI`**, **Top 5 Papan Skor**, dan **Ensiklopedia Mini 1-per-1** (termasuk alur upload/drag-drop/URL gambar hasil kolaborasi dengan **Azmi**).
+- [x] Menjaga ketahanan `showPodium()` dan `ai-client.js` agar telemetri, komentar AI, dan papan skor selalu tampil utuh baik saat menang, kalah, maupun tereliminasi.
+- [x] Melakukan **QA End-to-End** lintas ukuran layar (desktop 1280×720 & mobile) serta memeriksa tidak ada error di DevTools Console.
 - [ ] Menyiapkan **skenario demo 3 menit untuk juri**: contoh resep unik untuk mengetes AI secara langsung, menunjukkan tab `🔍 JSON AI` sebagai bukti *AI-driven physics*, memperlihatkan Ensiklopedia Mini bergambar, dan membagi peran bicara saat presentasi.
 
 **Output / Deliverable:**
