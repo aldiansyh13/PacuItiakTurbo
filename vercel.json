@@ -1,0 +1,31 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "outputDirectory": "public",
+  "headers": [
+    {
+      "source": "/api/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-store" }
+      ]
+    }
+  ],
+  "functions": {
+    "api/config.js": {
+      "maxDuration": 10
+    },
+    "api/racik-itiak.js": {
+      "maxDuration": 10
+    },
+    "api/komentator.js": {
+      "maxDuration": 10
+    },
+    "api/leaderboard.js": {
+      "includeFiles": "data/leaderboard.json",
+      "maxDuration": 10
+    },
+    "api/audio/manifest.js": {
+      "includeFiles": "public/audio/**",
+      "maxDuration": 10
+    }
+  }
+}

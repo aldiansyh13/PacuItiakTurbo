@@ -2,7 +2,13 @@
 
 const fs = require('fs');
 const path = require('path');
-const { LEADERBOARD_PATH, LEADERBOARD_LIMIT } = require('./config');
+const {
+  LEADERBOARD_PATH,
+  LEADERBOARD_LIMIT,
+  isVercelRuntime,
+  resolveLeaderboardPath,
+  resolveSeedLeaderboardPath,
+} = require('./config');
 const { clampInt, sanitizeText } = require('./sanitize');
 
 function normalizeLeaderboardEntry(raw, idx = 0) {
@@ -56,13 +62,40 @@ function readLeaderboard(filePath = LEADERBOARD_PATH) {
   }
 }
 
+function prepareRuntimeLeaderboardPath(env = process.env) {
+  if (!isVercelRuntime(env)) {
+    return LEADERBOARD_PATH;
+  }
+  const runtimePath = resolveLeaderboardPath(env);
+  const seedPath = resolveSeedLeaderboardPath();
+  if (!fs.existsSync(runtimePath) && seedPath !== runtimePath && fs.existsSync(seedPath)) {
+    try {
+      fs.mkdirSync(path.dirname(runtimePath), { recursive: true });
+      fs.copyFileSync(seedPath, runtimePath);
+    } catch {
+      // Fall back cleanly if seed copy fails; subsequent writes still target runtimePath.
+    }
+  }
+  return runtimePath;
+}
+
 function writeLeaderboard(entries, filePath = LEADERBOARD_PATH) {
   const dir = path.dirname(filePath);
   fs.mkdirSync(dir, { recursive: true });
   const sorted = sortLeaderboard(entries);
+  const jsonContent = `${JSON.stringify(sorted, null, 2)}\n`;
   const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmpPath, `${JSON.stringify(sorted, null, 2)}\n`, 'utf8');
-  fs.renameSync(tmpPath, filePath);
+  fs.writeFileSync(tmpPath, jsonContent, 'utf8');
+  try {
+    fs.renameSync(tmpPath, filePath);
+  } catch {
+    fs.writeFileSync(filePath, jsonContent, 'utf8');
+    try {
+      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+    } catch {
+      // Ignore cleanup failure for temp file
+    }
+  }
   return sorted;
 }
 
@@ -71,4 +104,5 @@ module.exports = {
   sortLeaderboard,
   readLeaderboard,
   writeLeaderboard,
+  prepareRuntimeLeaderboardPath,
 };

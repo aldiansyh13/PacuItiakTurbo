@@ -36,8 +36,105 @@ function sendJson(res, statusCode, payload) {
   res.end(body);
 }
 
+function parseJsonText(text) {
+  const trimmed = String(text || '').trim();
+  if (!trimmed) return {};
+  let parsed;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    const err = new Error('Body JSON tidak valid');
+    err.statusCode = 400;
+    throw err;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    const err = new Error('Body harus berupa objek JSON');
+    err.statusCode = 400;
+    throw err;
+  }
+  return parsed;
+}
+
 function readJsonBody(req) {
   return new Promise((resolve, reject) => {
+    if (req && (Object.prototype.hasOwnProperty.call(req, 'body') || 'body' in req)) {
+      let preBody;
+      try {
+        preBody = req.body;
+      } catch {
+        const err = new Error('Body JSON tidak valid');
+        err.statusCode = 400;
+        reject(err);
+        return;
+      }
+
+      if (preBody !== undefined && preBody !== null) {
+        if (Buffer.isBuffer(preBody)) {
+          if (preBody.length > MAX_BODY_BYTES) {
+            const err = new Error('Payload terlalu besar (maksimal 64KB)');
+            err.statusCode = 413;
+            reject(err);
+            return;
+          }
+          try {
+            resolve(parseJsonText(preBody.toString('utf8')));
+          } catch (err) {
+            reject(err);
+          }
+          return;
+        }
+
+        if (typeof preBody === 'string') {
+          if (Buffer.byteLength(preBody, 'utf8') > MAX_BODY_BYTES) {
+            const err = new Error('Payload terlalu besar (maksimal 64KB)');
+            err.statusCode = 413;
+            reject(err);
+            return;
+          }
+          try {
+            resolve(parseJsonText(preBody));
+          } catch (err) {
+            reject(err);
+          }
+          return;
+        }
+
+        if (typeof preBody === 'object') {
+          if (Array.isArray(preBody)) {
+            const err = new Error('Body harus berupa objek JSON');
+            err.statusCode = 400;
+            reject(err);
+            return;
+          }
+          try {
+            if (Buffer.byteLength(JSON.stringify(preBody), 'utf8') > MAX_BODY_BYTES) {
+              const err = new Error('Payload terlalu besar (maksimal 64KB)');
+              err.statusCode = 413;
+              reject(err);
+              return;
+            }
+          } catch {
+            const err = new Error('Body JSON tidak valid');
+            err.statusCode = 400;
+            reject(err);
+            return;
+          }
+          resolve(preBody);
+          return;
+        }
+
+        const err = new Error('Body harus berupa objek JSON');
+        err.statusCode = 400;
+        reject(err);
+        return;
+      }
+    }
+
+    if (req && req.readableEnded) {
+      resolve({});
+      return;
+    }
+
     const chunks = [];
     let totalBytes = 0;
 
@@ -58,23 +155,10 @@ function readJsonBody(req) {
         resolve({});
         return;
       }
-      const text = Buffer.concat(chunks).toString('utf8').trim();
-      if (!text) {
-        resolve({});
-        return;
-      }
+      const text = Buffer.concat(chunks).toString('utf8');
       try {
-        const parsed = JSON.parse(text);
-        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-          const err = new Error('Body harus berupa objek JSON');
-          err.statusCode = 400;
-          reject(err);
-          return;
-        }
-        resolve(parsed);
-      } catch {
-        const err = new Error('Body JSON tidak valid');
-        err.statusCode = 400;
+        resolve(parseJsonText(text));
+      } catch (err) {
         reject(err);
       }
     });

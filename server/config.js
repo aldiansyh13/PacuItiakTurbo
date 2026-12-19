@@ -1,6 +1,7 @@
 'use strict';
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { clampInt, sanitizeText } = require('./sanitize');
 
@@ -13,6 +14,37 @@ const MAX_BODY_BYTES = 64 * 1024;
 const LEADERBOARD_LIMIT = 5;
 const LATENCY_TARGET_MS = 3000;
 const VALID_THINKING_LEVELS = new Set(['minimal', 'low', 'medium', 'high']);
+
+function isVercelRuntime(env = process.env) {
+  return Boolean(
+    env &&
+      (env.VERCEL === '1' ||
+        env.VERCEL === 'true' ||
+        env.VERCEL_ENV ||
+        env.AWS_LAMBDA_FUNCTION_NAME)
+  );
+}
+
+function resolvePublicDir() {
+  if (fs.existsSync(PUBLIC_DIR)) return PUBLIC_DIR;
+  const cwdPublic = path.join(process.cwd(), 'public');
+  if (fs.existsSync(cwdPublic)) return cwdPublic;
+  return PUBLIC_DIR;
+}
+
+function resolveSeedLeaderboardPath() {
+  if (fs.existsSync(LEADERBOARD_PATH)) return LEADERBOARD_PATH;
+  const cwdSeed = path.join(process.cwd(), 'data', 'leaderboard.json');
+  if (fs.existsSync(cwdSeed)) return cwdSeed;
+  return LEADERBOARD_PATH;
+}
+
+function resolveLeaderboardPath(env = process.env) {
+  if (isVercelRuntime(env)) {
+    return path.join(os.tmpdir(), 'pacu-itiak-leaderboard.json');
+  }
+  return LEADERBOARD_PATH;
+}
 
 /**
  * Lightweight zero-dependency .env loader.
@@ -120,4 +152,8 @@ module.exports = {
   loadDotEnv,
   resolveThinkingLevel,
   getConfig,
+  isVercelRuntime,
+  resolvePublicDir,
+  resolveSeedLeaderboardPath,
+  resolveLeaderboardPath,
 };
