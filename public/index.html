@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PACU ITIAK TURBO — Payakumbuh</title>
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2318181b'/%3E%3Crect width='21' height='10' fill='%2318181b'/%3E%3Crect x='21' width='22' height='10' fill='%23dc2626'/%3E%3Crect x='43' width='21' height='10' fill='%23eab308'/%3E%3Ctext x='32' y='46' text-anchor='middle' font-size='32'%3E%F0%9F%A6%86%3C/text%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="/style.css?v=20261219-8" />
+  <title>PACU ITIAK TURBO — Alek Nagari Payakumbuh</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%23120e0b'/%3E%3Crect width='21' height='8' fill='%23120e0b'/%3E%3Crect x='21' width='22' height='8' fill='%239e1b1b'/%3E%3Crect x='43' width='21' height='8' fill='%23d6a128'/%3E%3Cpath d='M10 44 L18 20 L32 32 L46 20 L54 44 Z' fill='%239e1b1b' stroke='%23d6a128' stroke-width='3'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/style.css?v=20261220-5" />
 </head>
 <body>
   <div id="app-toast" class="app-toast" role="alert" aria-live="assertive" hidden></div>
 
-  <!-- Pita Marawa 3 Warna Adat Minangkabau (Hitam - Merah - Kuning) -->
+  <!-- Pita Marawa 3 Warna Adat Minangkabau (Hitam • Merah • Kuning) -->
   <div class="marawa-ribbon" aria-hidden="true">
     <span class="marawa-black"></span>
     <span class="marawa-red"></span>
@@ -20,18 +20,47 @@
   <!-- Header Global -->
   <header class="topbar">
     <div id="btn-brand-home" class="brand" role="button" tabindex="0" title="Kembali ke Menu Utama">
-      <div class="brand-emblem" aria-hidden="true">🦆</div>
+      <div class="brand-emblem" aria-hidden="true">
+        <svg class="gonjong-mark" viewBox="0 0 48 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M4 25 C10 17, 13 9, 15 4 C18 11, 21 15, 24 12 C27 15, 30 11, 33 4 C35 9, 38 17, 44 25 L39 27 L9 27 Z" fill="#9E1B1B" stroke="#F0C75E" stroke-width="2" stroke-linejoin="round"/>
+          <path d="M12 27 H36 V32 H12 Z" fill="#1B1511" stroke="#D6A128" stroke-width="1.5"/>
+          <path d="M21 27 V32 M27 27 V32" stroke="#D6A128" stroke-width="1.4"/>
+        </svg>
+      </div>
       <div class="brand-text">
         <h1>PACU ITIAK TURBO</h1>
-        <p>Payakumbuh • Minangkabau</p>
+        <p>Payakumbuh • Ranah Minang</p>
       </div>
     </div>
 
     <div class="topbar-actions">
-      <button id="btn-topbar-home" type="button" class="btn btn-ghost btn-sm" hidden>🏠 Menu</button>
-      <button id="btn-open-leaderboard" type="button" class="btn btn-ghost btn-sm">🏆 Peringkat</button>
-      <button id="btn-open-encyclopedia" type="button" class="btn btn-ghost btn-sm">📚 Budaya</button>
-      <button id="btn-mute" type="button" class="btn btn-icon" aria-label="Suara Game" title="Suara Aktif — Klik untuk Mute">🔊</button>
+      <button id="btn-topbar-home" type="button" class="btn btn-ghost btn-sm" hidden>
+        <svg class="ui-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M2 8L8 2.5L14 8M4 6.8V13.5H12V6.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>Menu Utama</span>
+      </button>
+      <button id="btn-open-leaderboard" type="button" class="btn btn-ghost btn-sm">
+        <svg class="ui-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M5 2.5H11V6.5C11 8.2 9.7 9.5 8 9.5C6.3 9.5 5 8.2 5 6.5V2.5ZM8 9.5V13M5.5 13H10.5M3 4H5V6.5H3V4ZM11 4H13V6.5H11V4Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+        </svg>
+        <span>Papan Skor</span>
+      </button>
+      <button id="btn-open-encyclopedia" type="button" class="btn btn-ghost btn-sm">
+        <svg class="ui-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M2.5 3.5C4.5 2.8 6.5 3 8 4C9.5 3 11.5 2.8 13.5 3.5V12.5C11.5 11.8 9.5 12 8 13C6.5 12 4.5 11.8 2.5 12.5V3.5ZM8 4V13" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+        </svg>
+        <span>Budaya</span>
+      </button>
+      <button id="btn-mute" type="button" class="btn btn-ghost btn-sm btn-audio-toggle" aria-label="Suara Game" title="Aktif atau matikan suara">
+        <svg class="ui-icon icon-sound-on" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M2.5 6H5.5L9.5 3V13L5.5 10H2.5V6ZM11.8 5.2C12.7 6 13.2 7 13.2 8C13.2 9 12.7 10 11.8 10.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <svg class="ui-icon icon-sound-off" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M2.5 6H5.5L9.5 3V13L5.5 10H2.5V6ZM11.5 6L14 10M14 6L11.5 10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span id="mute-label">Suara</span>
+      </button>
     </div>
   </header>
 
@@ -40,32 +69,120 @@
     <!-- LAYAR 0: MENU UTAMA (#screen-home)                        -->
     <!-- ========================================================= -->
     <section id="screen-home" class="screen active" aria-label="Menu Utama Pacu Itiak Turbo">
-      <div class="home-shell">
-        <div class="home-hero-card">
+      <div class="home-ceremonial">
+        <!-- Bingkai Ukiran Minang Sudut Emas -->
+        <div class="home-frame-border" aria-hidden="true">
+          <svg class="home-corner hc-tl" viewBox="0 0 44 44" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M2 42 V10 L10 2 H42" stroke="currentColor" stroke-width="1.6"/>
+            <path d="M7 34 V13 L13 7 H34" stroke="currentColor" stroke-width="1" stroke-opacity="0.65"/>
+            <polygon points="10,10 14,14 10,18 6,14" fill="#9E1B1B" stroke="currentColor" stroke-width="1"/>
+          </svg>
+          <svg class="home-corner hc-tr" viewBox="0 0 44 44" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M2 42 V10 L10 2 H42" stroke="currentColor" stroke-width="1.6"/>
+            <path d="M7 34 V13 L13 7 H34" stroke="currentColor" stroke-width="1" stroke-opacity="0.65"/>
+            <polygon points="10,10 14,14 10,18 6,14" fill="#9E1B1B" stroke="currentColor" stroke-width="1"/>
+          </svg>
+          <svg class="home-corner hc-bl" viewBox="0 0 44 44" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M2 42 V10 L10 2 H42" stroke="currentColor" stroke-width="1.6"/>
+            <path d="M7 34 V13 L13 7 H34" stroke="currentColor" stroke-width="1" stroke-opacity="0.65"/>
+            <polygon points="10,10 14,14 10,18 6,14" fill="#9E1B1B" stroke="currentColor" stroke-width="1"/>
+          </svg>
+          <svg class="home-corner hc-br" viewBox="0 0 44 44" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M2 42 V10 L10 2 H42" stroke="currentColor" stroke-width="1.6"/>
+            <path d="M7 34 V13 L13 7 H34" stroke="currentColor" stroke-width="1" stroke-opacity="0.65"/>
+            <polygon points="10,10 14,14 10,18 6,14" fill="#9E1B1B" stroke="currentColor" stroke-width="1"/>
+          </svg>
+        </div>
+
+        <!-- Panggung Tengah Menu Utama -->
+        <div class="home-center">
           <div id="home-main-view" class="home-view">
-            <div class="home-duck-stage" aria-hidden="true">
-              <img src="/images/game/itik-2.png" alt="Itiak Pacu Payakumbuh" class="home-duck-sprite" />
+            <!-- Lambang Perisai Gonjong & Marawa -->
+            <div class="home-crest-shield" aria-hidden="true">
+              <svg viewBox="0 0 96 68" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M12 28 C21 20, 26 11, 29 4 C34 14, 38 19, 43 16 C46 12, 48 7, 48 4 C48 7, 50 12, 53 16 C58 19, 62 14, 67 4 C70 11, 75 20, 84 28 L77 31 H19 Z" fill="#9E1B1B" stroke="#F0C75E" stroke-width="1.8" stroke-linejoin="round"/>
+                <path d="M27 31 H69 L63 52 L48 63 L33 52 Z" fill="#140F0B" stroke="#D6A128" stroke-width="1.8" stroke-linejoin="round"/>
+                <clipPath id="clip-marawa-shield">
+                  <path d="M29 33 H67 L61.5 50.5 L48 60.5 L34.5 50.5 Z"/>
+                </clipPath>
+                <g clip-path="url(#clip-marawa-shield)">
+                  <rect x="28" y="32" width="13.5" height="30" fill="#140F0B"/>
+                  <rect x="41.5" y="32" width="13" height="30" fill="#9E1B1B"/>
+                  <rect x="54.5" y="32" width="13.5" height="30" fill="#D6A128"/>
+                </g>
+                <path d="M27 31 H69 L63 52 L48 63 L33 52 Z" stroke="#F0C75E" stroke-width="1.5" stroke-linejoin="round"/>
+              </svg>
             </div>
-            <span class="badge badge-gold">PAYAKUMBUH • LEMBAH HARAU</span>
-            <h2 class="home-title">PACU ITIAK TURBO</h2>
-            <p class="home-tagline">Racik pakan terbaik dan menangkan pacu itiak terbang!</p>
+
+            <div class="home-kicker-line">
+              <span class="kicker-rule" aria-hidden="true"></span>
+              <span class="home-kicker">ALEK NAGARI PAYAKUMBUH • 1928</span>
+              <span class="kicker-rule" aria-hidden="true"></span>
+            </div>
+
+            <h2 class="home-title">PACU ITIAK</h2>
+            <div class="home-turbo-row">
+              <span class="turbo-rule" aria-hidden="true"></span>
+              <span class="title-stamp">TURBO</span>
+              <span class="turbo-rule" aria-hidden="true"></span>
+            </div>
+
+            <p class="home-tagline">
+              Tradisi Pacu Itiak Terbang Ranah Minang
+            </p>
+
+            <div class="marawa-divider" aria-hidden="true">
+              <span class="md-black"></span>
+              <span class="md-red"></span>
+              <span class="md-gold"></span>
+            </div>
 
             <div class="home-actions">
-              <button id="btn-home-enter" type="button" class="btn btn-primary btn-xl">🏁 Masuk Permainan</button>
-              <button id="btn-home-exit" type="button" class="btn btn-exit btn-lg">🚪 Keluar</button>
+              <button id="btn-home-enter" type="button" class="btn btn-primary btn-xl btn-home-cta">
+                <span>Masuk Permainan</span>
+              </button>
+              <button id="btn-home-exit" type="button" class="btn btn-exit btn-lg">
+                <span>Keluar</span>
+              </button>
             </div>
 
             <div class="home-sub-actions">
-              <button id="btn-home-howto" type="button" class="btn btn-ghost btn-sm">📖 Cara Main</button>
-              <button id="btn-home-leaderboard" type="button" class="btn btn-ghost btn-sm">🏆 Peringkat</button>
-              <button id="btn-home-encyclopedia" type="button" class="btn btn-ghost btn-sm">📚 Budaya</button>
+              <button id="btn-home-howto" type="button" class="btn btn-ghost btn-sm">
+                <svg class="ui-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <circle cx="8" cy="8" r="5.8" stroke="currentColor" stroke-width="1.4"/>
+                  <path d="M8 7V11M8 4.8V5.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+                </svg>
+                <span>Cara Main</span>
+              </button>
+              <button id="btn-home-leaderboard" type="button" class="btn btn-ghost btn-sm">
+                <svg class="ui-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M5 2.5H11V6.5C11 8.2 9.7 9.5 8 9.5C6.3 9.5 5 8.2 5 6.5V2.5ZM8 9.5V13M5.5 13H10.5" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+                </svg>
+                <span>Papan Skor</span>
+              </button>
+              <button id="btn-home-encyclopedia" type="button" class="btn btn-ghost btn-sm">
+                <svg class="ui-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M2.5 3.5C4.5 2.8 6.5 3 8 4C9.5 3 11.5 2.8 13.5 3.5V12.5C11.5 11.8 9.5 12 8 13C6.5 12 4.5 11.8 2.5 12.5V3.5ZM8 4V13" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+                </svg>
+                <span>Budaya Minang</span>
+              </button>
             </div>
           </div>
 
           <div id="home-exit-confirm" class="home-exit-state" hidden>
-            <div class="home-exit-icon" aria-hidden="true">🚪</div>
+            <div class="exit-marawa-bar" aria-hidden="true">
+              <span class="md-black"></span>
+              <span class="md-red"></span>
+              <span class="md-gold"></span>
+            </div>
+            <div class="exit-seal" aria-hidden="true">
+              <svg class="home-crest-shield crest-sm" viewBox="0 0 96 68" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M12 28 C21 20, 26 11, 29 4 C34 14, 38 19, 43 16 C46 12, 48 7, 48 4 C48 7, 50 12, 53 16 C58 19, 62 14, 67 4 C70 11, 75 20, 84 28 L77 31 H19 Z" fill="#9E1B1B" stroke="#F0C75E" stroke-width="1.8" stroke-linejoin="round"/>
+                <path d="M27 31 H69 L63 52 L48 63 L33 52 Z" fill="#140F0B" stroke="#D6A128" stroke-width="1.8" stroke-linejoin="round"/>
+              </svg>
+            </div>
             <h3>Keluar dari Permainan?</h3>
-            <p class="muted">Kamu bisa kembali kapan saja.</p>
+            <p class="muted">Kamu dapat kembali ke arena Pacu Itiak kapan saja.</p>
             <div class="home-exit-actions">
               <button id="btn-exit-confirm" type="button" class="btn btn-primary btn-lg">Ya, Keluar</button>
               <button id="btn-exit-cancel" type="button" class="btn btn-ghost btn-lg">Batal</button>
@@ -73,13 +190,29 @@
           </div>
 
           <div id="home-exit-done" class="home-exit-state" hidden>
-            <div class="home-exit-icon" aria-hidden="true">👋</div>
-            <h3>Sampai Jumpa di Payakumbuh!</h3>
-            <p class="muted">Terima kasih sudah bermain. Kamu dapat menutup tab browser ini.</p>
-            <div class="home-exit-actions home-exit-single">
-              <button id="btn-exit-reenter" type="button" class="btn btn-gold btn-lg">↩️ Masuk Kembali</button>
+            <div class="exit-marawa-bar" aria-hidden="true">
+              <span class="md-black"></span>
+              <span class="md-red"></span>
+              <span class="md-gold"></span>
+            </div>
+            <div class="exit-seal" aria-hidden="true">
+              <svg class="home-crest-shield crest-sm" viewBox="0 0 96 68" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M12 28 C21 20, 26 11, 29 4 C34 14, 38 19, 43 16 C46 12, 48 7, 48 4 C48 7, 50 12, 53 16 C58 19, 62 14, 67 4 C70 11, 75 20, 84 28 L77 31 H19 Z" fill="#1B1511" stroke="#D6A128" stroke-width="1.8" stroke-linejoin="round"/>
+                <path d="M27 31 H69 L63 52 L48 63 L33 52 Z" fill="#140F0B" stroke="#D6A128" stroke-width="1.8" stroke-linejoin="round"/>
+              </svg>
+            </div>
+            <h3>Sampai Jumpa di Payakumbuh</h3>
+            <p class="muted">Tarimo kasiah alah bamain. Silakan tutup tab browser atau masuk kembali.</p>
+            <div class="home-exit-actions">
+              <button id="btn-exit-reenter" type="button" class="btn btn-gold btn-lg">Masuk Kembali</button>
             </div>
           </div>
+        </div>
+
+        <!-- Pita Songket & Penanda Adat Bawah -->
+        <div class="home-bottom-trim">
+          <div class="home-heritage-foot" aria-hidden="true">PAYAKUMBUH • LIMA PULUH KOTA • SUMATERA BARAT</div>
+          <div class="songket-trim" aria-hidden="true"></div>
         </div>
       </div>
     </section>
@@ -92,8 +225,9 @@
         <!-- Kolom Kiri: Form Resep -->
         <div class="card card-prep-form">
           <div class="card-header">
+            <span class="section-kicker">Dapur Tuo Itiak</span>
             <h2>Racik Pakan Itiak</h2>
-            <p class="muted">Racik pakan untuk melatih itiak pacumu.</p>
+            <p class="muted">Racik pakan terbaik untuk melatih kekuatan terbang itiakmu.</p>
           </div>
 
           <form id="prep-form" class="prep-form" autocomplete="off">
@@ -111,7 +245,13 @@
             <div class="field">
               <div class="field-head">
                 <label for="input-recipe">Resep Pakan</label>
-                <button id="btn-voice-recipe" type="button" class="btn-inline-mic" title="Ucapkan resep">🎤 Suara</button>
+                <button id="btn-voice-recipe" type="button" class="btn-inline-mic" title="Ucapkan resep">
+                  <svg class="ui-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <rect x="6" y="2" width="4" height="7" rx="2" stroke="currentColor" stroke-width="1.4"/>
+                    <path d="M4 7.5C4 9.7 5.8 11.5 8 11.5C10.2 11.5 12 9.7 12 7.5M8 11.5V14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+                  </svg>
+                  <span id="voice-recipe-label">Suara</span>
+                </button>
               </div>
               <textarea
                 id="input-recipe"
@@ -123,20 +263,20 @@
             </div>
 
             <div class="preset-row" aria-label="Contoh resep cepat">
-              <button type="button" class="chip" data-recipe="Lado hijau Payakumbuh, jahe merah, kopi talua">🌶️ Lado Kilat</button>
-              <button type="button" class="chip" data-recipe="Daun kelor muda, serai wangi, embun pagi Lembah Harau">🍃 Sayap Ringan</button>
-              <button type="button" class="chip" data-recipe="Beras pulut hitam, jagung pipil, madu hutan, gula aren">🌾 Stamina</button>
-              <button type="button" class="chip" data-recipe="Keripik sanjai balado, kunyit, temulawak, kelapa sangrai">🛡️ Tameng</button>
+              <button type="button" class="chip" data-recipe="Lado hijau Payakumbuh, jahe merah, kopi talua">Lado Kilat</button>
+              <button type="button" class="chip" data-recipe="Daun kelor muda, serai wangi, embun pagi Lembah Harau">Sayap Ringan</button>
+              <button type="button" class="chip" data-recipe="Beras pulut hitam, jagung pipil, madu hutan, gula aren">Stamina</button>
+              <button type="button" class="chip" data-recipe="Keripik sanjai balado, kunyit, temulawak, kelapa sangrai">Tameng</button>
             </div>
 
             <div id="prep-recipe-alert" class="recipe-alert" role="alert" aria-live="assertive" hidden>
-              <strong id="prep-recipe-alert-title" class="recipe-alert-title">⚠️ Peringatan: Racikan Ngasal / Bukan Makanan!</strong>
+              <strong id="prep-recipe-alert-title" class="recipe-alert-title">Peringatan Tuo Itiak: Racikan Ngasal / Bukan Makanan</strong>
               <p id="prep-recipe-alert-msg" class="recipe-alert-msg"></p>
             </div>
 
             <div class="form-actions">
               <button id="btn-racik" type="submit" class="btn btn-gold btn-lg btn-block">
-                ✨ Racik Itiak
+                Racik Itiak
               </button>
               <span id="prep-status" class="status-text" role="status" aria-live="polite"></span>
             </div>
@@ -146,32 +286,37 @@
         <!-- Kolom Kanan: Profil Itiak -->
         <div class="card card-prep-preview">
           <div class="duck-hero">
-            <div class="duck-swatch" id="prep-duck-swatch" aria-hidden="true">🦆</div>
+            <div class="duck-swatch" id="prep-duck-swatch" aria-hidden="true">
+              <img src="/images/game/itik-2.png" alt="Itiak Pacu" class="duck-swatch-img" />
+            </div>
             <div class="duck-identity">
+              <span class="section-kicker">Profil Itiak Pacu</span>
               <h3 id="prep-duck-name">Si Kumbang Harau</h3>
               <p id="prep-duck-title" class="duck-title">Sang Penembus Angin Lembah</p>
             </div>
           </div>
 
+          <div class="songket-trim songket-slim" aria-hidden="true"></div>
+
           <!-- 3 Statistik Utama -->
           <div class="stats-panel stats-clean">
             <div class="stat-item">
               <div class="stat-head">
-                <span>🚀 Lemparan</span>
+                <span>Lemparan</span>
                 <strong id="stat-val-launch">7 / 10</strong>
               </div>
               <div class="meter"><div id="stat-bar-launch" class="meter-fill fill-red" style="width: 70%"></div></div>
             </div>
             <div class="stat-item">
               <div class="stat-head">
-                <span>🪽 Kelincahan</span>
+                <span>Kelincahan</span>
                 <strong id="stat-val-agility">6 / 10</strong>
               </div>
-              <div class="meter"><div id="stat-bar-agility" class="meter-fill fill-sky" style="width: 60%"></div></div>
+              <div class="meter"><div id="stat-bar-agility" class="meter-fill fill-ivory" style="width: 60%"></div></div>
             </div>
             <div class="stat-item">
               <div class="stat-head">
-                <span>🌾 Stamina <span class="stat-sub">(<span id="stat-max-flaps">8</span> kepak)</span></span>
+                <span>Stamina <span class="stat-sub">(<span id="stat-max-flaps">8</span> kepak)</span></span>
                 <strong id="stat-val-stamina">6 / 10</strong>
               </div>
               <div class="meter"><div id="stat-bar-stamina" class="meter-fill fill-gold" style="width: 60%"></div></div>
@@ -181,14 +326,14 @@
           <!-- Jurus Turbo -->
           <div class="turbo-strip">
             <div>
-              <span class="mini-label">⚡ Jurus Turbo</span>
+              <span class="mini-label">Jurus Turbo</span>
               <strong id="prep-turbo-name">Kilek Lado Payakumbuh</strong>
             </div>
             <span id="prep-turbo-effect" class="badge badge-gold">SPEED</span>
           </div>
 
           <button id="btn-start-race" type="button" class="btn btn-primary btn-xl">
-            🏁 MULAI BALAPAN
+            Mulai Balapan
           </button>
         </div>
       </div>
@@ -222,10 +367,10 @@
 
         <div class="hud-cluster hud-cluster-right">
           <button id="btn-voice-turbo" type="button" class="btn btn-secondary btn-sm" title="Aktifkan mic untuk teriak TURBO">
-            🎤 Mic
+            Mic
           </button>
-          <button id="btn-race-restart" type="button" class="btn btn-ghost btn-sm" title="Ulangi ronde ini">🔄 Ulang</button>
-          <button id="btn-race-back" type="button" class="btn btn-ghost btn-sm" title="Kembali ke persiapan">← Menu</button>
+          <button id="btn-race-restart" type="button" class="btn btn-ghost btn-sm" title="Ulangi ronde ini">Ulang</button>
+          <button id="btn-race-back" type="button" class="btn btn-ghost btn-sm" title="Kembali ke persiapan">Menu</button>
         </div>
       </div>
 
@@ -245,7 +390,7 @@
         <div class="hud-gauges">
           <div class="gauge-card">
             <div class="gauge-head">
-              <span>🪽 Stamina</span>
+              <span>Stamina</span>
               <strong id="hud-flaps">8 / 8</strong>
             </div>
             <div class="meter meter-lg">
@@ -255,7 +400,7 @@
 
           <div class="gauge-card">
             <div class="gauge-head">
-              <span id="hud-turbo-label">⚡ Turbo</span>
+              <span id="hud-turbo-label">Turbo</span>
               <strong id="hud-turbo-charge">100%</strong>
             </div>
             <div class="meter meter-lg">
@@ -270,7 +415,7 @@
             <span class="touch-hint">SPASI</span>
           </button>
           <button id="btn-touch-turbo" type="button" class="btn-touch btn-touch-turbo ready">
-            <span class="touch-title">⚡ TURBO</span>
+            <span class="touch-title">TURBO</span>
             <span class="touch-hint">Tombol E</span>
           </button>
         </div>
@@ -284,8 +429,13 @@
       <div class="podium-layout">
         <div class="card card-podium-hero">
           <div class="podium-hero-top">
-            <div id="podium-duck-swatch" class="podium-duck-avatar" aria-hidden="true">🦆</div>
-            <span id="podium-badge" class="badge badge-gold">🏆 JUARA #1</span>
+            <svg class="gonjong-crest gonjong-crest-sm" viewBox="0 0 64 38" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <path d="M4 30 C11 21, 15 11, 18 4 C22 13, 25 18, 28 15 C30 11, 32 7, 32 4 C32 7, 34 11, 36 15 C39 18, 42 13, 46 4 C49 11, 53 21, 60 30 L54 32 H10 Z" fill="#9E1B1B" stroke="#D6A128" stroke-width="2" stroke-linejoin="round"/>
+            </svg>
+            <div id="podium-duck-swatch" class="podium-duck-avatar" aria-hidden="true">
+              <img src="/images/game/itik-2.png" alt="Itiak Pacu" class="duck-swatch-img" />
+            </div>
+            <span id="podium-badge" class="badge badge-gold">JUARA #1</span>
             <h2 id="podium-title">Si Kumbang Harau Juara #1!</h2>
             <p id="podium-subtitle" class="muted">1000 m dalam 00.00 detik</p>
           </div>
@@ -297,13 +447,13 @@
           </div>
 
           <div class="commentator-card">
-            <span class="mini-label">🎙️ Komentator</span>
+            <span class="mini-label">Komentator Arena</span>
             <p id="podium-commentary" class="commentary-text">Menyiapkan komentar...</p>
           </div>
 
           <div class="podium-actions">
-            <button id="btn-rematch" type="button" class="btn btn-primary btn-lg">🔄 Balap Lagi</button>
-            <button id="btn-reprep" type="button" class="btn btn-gold btn-lg">🧪 Racik Baru</button>
+            <button id="btn-rematch" type="button" class="btn btn-primary btn-lg">Balap Lagi</button>
+            <button id="btn-reprep" type="button" class="btn btn-gold btn-lg">Racik Baru</button>
           </div>
         </div>
 
@@ -314,7 +464,7 @@
           </div>
           <div class="card">
             <div class="card-row-head">
-              <h3>🏆 Top 5 Tercepat</h3>
+              <h3>Top 5 Tercepat</h3>
               <span id="podium-record-badge" class="badge badge-gold" hidden></span>
             </div>
             <ol id="podium-leaderboard" class="leaderboard-list"></ol>
@@ -332,11 +482,12 @@
     <div id="modal-howto" class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-howto-title" hidden>
       <div class="modal-header">
         <div>
-          <h3 id="modal-howto-title">📖 Cara Bermain</h3>
+          <h3 id="modal-howto-title">Cara Bermain</h3>
           <p class="modal-sub">3 langkah cepat menaklukkan arena Pacu Itiak.</p>
         </div>
         <button type="button" class="btn btn-icon modal-close" data-close-modal aria-label="Tutup">✕</button>
       </div>
+      <div class="songket-trim songket-slim" aria-hidden="true"></div>
       <div class="modal-body">
         <div class="howto-steps">
           <div class="howto-step">
@@ -361,7 +512,7 @@
             </div>
           </div>
         </div>
-        <button id="btn-howto-play" type="button" class="btn btn-primary btn-block btn-lg">🏁 Mengerti, Masuk Permainan</button>
+        <button id="btn-howto-play" type="button" class="btn btn-primary btn-block btn-lg">Mengerti, Masuk Permainan</button>
       </div>
     </div>
 
@@ -369,15 +520,16 @@
     <div id="modal-leaderboard" class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-lb-title" hidden>
       <div class="modal-header">
         <div>
-          <h3 id="modal-lb-title">🏆 Top 5 Papan Skor</h3>
+          <h3 id="modal-lb-title">Top 5 Papan Skor</h3>
           <p class="modal-sub">Rekor waktu tercepat lintasan 1000m.</p>
         </div>
         <button type="button" class="btn btn-icon modal-close" data-close-modal aria-label="Tutup">✕</button>
       </div>
+      <div class="songket-trim songket-slim" aria-hidden="true"></div>
       <div class="modal-body">
         <div class="lb-toolbar">
           <span id="modal-lb-status" class="muted-inline" role="status" aria-live="polite">Memuat papan skor...</span>
-          <button id="btn-refresh-leaderboard" type="button" class="btn btn-secondary btn-sm">🔄 Segarkan</button>
+          <button id="btn-refresh-leaderboard" type="button" class="btn btn-secondary btn-sm">Segarkan</button>
         </div>
         <ol id="modal-leaderboard-list" class="leaderboard-list leaderboard-rich"></ol>
       </div>
@@ -387,21 +539,22 @@
     <div id="modal-encyclopedia" class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="modal-enc-title" hidden>
       <div class="modal-header">
         <div>
-          <h3 id="modal-enc-title">📚 Ensiklopedia Budaya Minangkabau</h3>
+          <h3 id="modal-enc-title">Ensiklopedia Budaya Minangkabau</h3>
           <p class="modal-sub">Warisan Pacu Itiak Payakumbuh.</p>
         </div>
         <button type="button" class="btn btn-icon modal-close" data-close-modal aria-label="Tutup">✕</button>
       </div>
+      <div class="songket-trim songket-slim" aria-hidden="true"></div>
       <div class="modal-body">
         <div class="enc-topbar">
           <div class="enc-badges">
             <span id="enc-counter" class="badge badge-gold">1 / 7</span>
             <span id="enc-topic-tag" class="badge badge-subtle">Tradisi</span>
-            <span id="enc-image-badge" class="badge badge-subtle">Aset Azmi</span>
+            <span id="enc-image-badge" class="badge badge-subtle" hidden></span>
           </div>
           <div class="enc-topbar-actions">
-            <button id="btn-enc-delete-custom" type="button" class="btn btn-ghost btn-sm" hidden>🗑️ Hapus Info Ini</button>
-            <button id="btn-enc-toggle-add" type="button" class="btn btn-gold btn-sm">➕ Tambah Info</button>
+            <button id="btn-enc-delete-custom" type="button" class="btn btn-ghost btn-sm" hidden>Hapus Info</button>
+            <button id="btn-enc-toggle-add" type="button" class="btn btn-gold btn-sm">Tambah Info</button>
           </div>
         </div>
 
@@ -420,15 +573,15 @@
 
         <div class="enc-nav">
           <button id="btn-enc-prev" type="button" class="btn btn-secondary">← Sebelumnya</button>
-          <span class="muted-inline">Gunakan tombol panah ◀ ▶ untuk berpindah</span>
+          <span class="muted-inline">Gunakan panah kiri / kanan untuk berpindah</span>
           <button id="btn-enc-next" type="button" class="btn btn-secondary">Berikutnya →</button>
         </div>
 
         <!-- Panel Tambah Info & Gambar (Upload / Drag-Drop / URL) -->
         <section id="enc-add-panel" class="enc-add-panel" aria-label="Tambah Info Budaya Baru" hidden>
           <div class="enc-add-header">
-            <h4>✨ Tambah Info & Gambar Budaya (Kolaborasi Azmi)</h4>
-            <p class="muted">Unggah file gambar (.svg/.png/.jpg/.webp), seret & lepas (drag-drop), atau tempel URL gambar.</p>
+            <h4>Tambah Info &amp; Gambar Budaya</h4>
+            <p class="muted">Unggah file gambar (.svg/.png/.jpg/.webp), seret &amp; lepas, atau tempel URL gambar.</p>
           </div>
 
           <form id="enc-add-form" class="enc-add-form" autocomplete="off">
@@ -450,14 +603,13 @@
 
             <label class="field">
               <span>Fakta Unik (Opsional)</span>
-              <input id="enc-input-fact" type="text" maxlength="160" placeholder="Mis. Dimainkan bersama saat penyambutan tamu & pacu itiak." />
+              <input id="enc-input-fact" type="text" maxlength="160" placeholder="Mis. Dimainkan bersama saat penyambutan tamu &amp; pacu itiak." />
             </label>
 
             <div class="enc-upload-grid">
               <div>
                 <div id="enc-dropzone" class="enc-dropzone" tabindex="0" role="button" aria-label="Unggah atau seret gambar ke sini">
-                  <span class="dropzone-icon">🖼️</span>
-                  <strong>Seret & Lepas Gambar di Sini</strong>
+                  <strong>Seret &amp; Lepas Gambar di Sini</strong>
                   <span>atau klik untuk pilih file (.svg, .png, .jpg, .webp • maks 2MB)</span>
                   <input id="enc-input-file" type="file" accept="image/svg+xml,image/png,image/jpeg,image/webp,image/gif" hidden />
                 </div>
@@ -477,7 +629,7 @@
             </div>
 
             <div class="enc-add-actions">
-              <button id="btn-enc-save" type="submit" class="btn btn-gold">💾 Simpan ke Ensiklopedia</button>
+              <button id="btn-enc-save" type="submit" class="btn btn-gold">Simpan ke Ensiklopedia</button>
               <button id="btn-enc-cancel" type="button" class="btn btn-ghost">Batal</button>
             </div>
           </form>
@@ -493,15 +645,15 @@
     <div class="cutscene-frame">
       <div class="cutscene-topbar">
         <div class="cutscene-title-group">
-          <span class="badge badge-gold">🌾 KISAH BUDAYA PAYAKUMBUH</span>
+          <span class="badge badge-gold">KISAH BUDAYA PAYAKUMBUH</span>
           <div id="cutscene-dots" class="cutscene-dots" aria-hidden="true"></div>
         </div>
         <div class="cutscene-controls">
           <button id="btn-ff-cutscene" type="button" class="btn btn-ghost btn-sm" title="Percepat Cutscene 2x">
-            ⏩ 1x
+            1x
           </button>
           <button id="btn-skip-cutscene" type="button" class="btn btn-secondary btn-sm">
-            Lewati Cutscene ⏭️
+            Lewati Cutscene
           </button>
         </div>
       </div>
@@ -511,8 +663,8 @@
 
         <div class="cutscene-subtitles" role="status" aria-live="polite">
           <div class="cutscene-status-row">
-            <span id="cutscene-speaker-badge" class="cutscene-speaker-badge">🌾 PESTA PANEN PAYAKUMBUH</span>
-            <span id="cutscene-status-indicator" class="cutscene-status-indicator">🔊 Sedang berbicara...</span>
+            <span id="cutscene-speaker-badge" class="cutscene-speaker-badge">PESTA PANEN PAYAKUMBUH</span>
+            <span id="cutscene-status-indicator" class="cutscene-status-indicator">Sedang berbicara...</span>
           </div>
           <p id="cutscene-line-minang" class="cutscene-line-minang">
             Alhamdulillah! Panen padi awak lancar dan rancak bana!
@@ -526,13 +678,13 @@
   </div>
 
   <!-- Urutan Skrip Wajib: AudioCatalog -> Audio -> Renderer -> CutsceneData -> Cutscene -> Game -> AIClient -> Main -->
-  <script src="/js/audio-catalog.js?v=20261220-1"></script>
-  <script src="/js/audio.js?v=20261220-1"></script>
-  <script src="/js/renderer.js?v=20261220-1"></script>
-  <script src="/js/cutscene-data.js?v=20261220-1"></script>
-  <script src="/js/cutscene.js?v=20261220-1"></script>
-  <script src="/js/game.js?v=20261220-1"></script>
-  <script src="/js/ai-client.js?v=20261220-1"></script>
-  <script src="/js/main.js?v=20261220-1"></script>
+  <script src="/js/audio-catalog.js?v=20261220-4"></script>
+  <script src="/js/audio.js?v=20261220-7"></script>
+  <script src="/js/renderer.js?v=20261220-5"></script>
+  <script src="/js/cutscene-data.js?v=20261220-4"></script>
+  <script src="/js/cutscene.js?v=20261220-4"></script>
+  <script src="/js/game.js?v=20261220-4"></script>
+  <script src="/js/ai-client.js?v=20261220-4"></script>
+  <script src="/js/main.js?v=20261220-8"></script>
 </body>
 </html>

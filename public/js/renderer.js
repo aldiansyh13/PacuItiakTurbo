@@ -97,7 +97,7 @@
   const duckRigCache = Object.create(null);
   const npcRigCache = Object.create(null);
   const pajokiRigCache = Object.create(null);
-  let cachedSpectatorCrowd = null;
+  const cachedSpectatorCrowds = Object.create(null);
 
   function createOffscreenCanvas(w, h) {
     if (typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
@@ -446,8 +446,12 @@
    * berkelompok (2-6 orang), ada ruang kosong alami di antara kelompok,
    * variasi pose tangan, ekspresi mulut heboh, tinggi badan, arah hadap, dan bendera Marawa.
    */
-  function getNaturalSpectatorCrowd() {
-    if (cachedSpectatorCrowd) return cachedSpectatorCrowd;
+  function getNaturalSpectatorCrowd(spanWidth = 15600, finishStart = 13850, finishEnd = 14650) {
+    const span = Math.max(1600, Math.round(num(spanWidth, 15600)));
+    const fStart = Math.round(num(finishStart, 13850));
+    const fEnd = Math.round(num(finishEnd, 14650));
+    const cacheKey = `${span}|${fStart}|${fEnd}`;
+    if (cachedSpectatorCrowds[cacheKey]) return cachedSpectatorCrowds[cacheKey];
     const rng = createCrowdRng(20261219);
     const crowd = [];
 
@@ -520,9 +524,9 @@
     };
 
     let cursorX = -95;
-    while (cursorX < 15600) {
+    while (cursorX < span) {
       const nearStartFestive = cursorX >= 390 && cursorX <= 720;
-      const nearFinishFestive = cursorX >= 13850 && cursorX <= 14650;
+      const nearFinishFestive = cursorX >= fStart && cursorX <= fEnd;
       const clusterSize = nearStartFestive || nearFinishFestive ? 4 + Math.floor(rng() * 3) : pickClusterSize();
 
       for (let i = 0; i < clusterSize; i += 1) {
@@ -538,7 +542,7 @@
     }
 
     // Urutkan sedikit berdasarkan yOffset dalam kelompok saat render nanti, tapi simpan urut worldX untuk culling cepat
-    cachedSpectatorCrowd = crowd;
+    cachedSpectatorCrowds[cacheKey] = crowd;
     return crowd;
   }
 
@@ -864,6 +868,7 @@
       const metersToPx = Math.max(1, num(safeState.metersToPx, this.viewport.metersToPx));
       const player = safeState.player && typeof safeState.player === 'object' ? safeState.player : {};
       const playerDistM = num(player.distM, 0);
+      const playerSpeedMps = Math.max(0, num(player.speedMps, 0));
       const cameraX = Number.isFinite(Number(safeState.cameraX)) ? Number(safeState.cameraX) : playerDistM * metersToPx;
       const finishWorldX = Math.max(100, num(safeState.finishWorldX, num(safeState.raceDistance, 1000)));
       const cond = resolveWeatherCondition(safeState);
@@ -879,12 +884,12 @@
 
       const bgImg = this._getSprite('bgHarau');
       if (bgImg) {
-        this._drawPanoramaBackdrop(ctx, bgImg, cond, animTime, playerDistM, finishWorldX, cameraX, metersToPx, phase);
+        this._drawPanoramaBackdrop(ctx, bgImg, cond, animTime, playerDistM, finishWorldX, cameraX, metersToPx, phase, playerSpeedMps);
       } else {
         this._drawSkyAndSun(ctx, cond, animTime);
         this._drawHarauCliffs(ctx, cameraX, animTime, cond);
         this._drawRumahGadang(ctx, cameraX);
-        this._drawSawahAndSpectators(ctx, cameraX, animTime, phase, metersToPx);
+        this._drawSawahAndSpectators(ctx, cameraX, animTime, phase, metersToPx, playerSpeedMps);
       }
       this._drawStartStageAndThrowers(ctx, safeState, cameraX, animTime, Boolean(bgImg));
       this._drawFinishGate(ctx, finishWorldX, playerDistM, metersToPx, animTime);
@@ -905,7 +910,7 @@
       return true;
     }
 
-    _drawPanoramaBackdrop(ctx, bgImg, cond, animTime, playerDistM, finishWorldX, cameraX, metersToPx, phase) {
+    _drawPanoramaBackdrop(ctx, bgImg, cond, animTime, playerDistM, finishWorldX, cameraX, metersToPx, phase, playerSpeedMps = 0) {
       const w = this.viewport.width;
       const h = this.viewport.height;
       const gY = this.viewport.groundY;
@@ -967,19 +972,33 @@
       }
       ctx.restore();
 
-      // Animated cheering spectators along the foreground grass berm behind the dirt track
-      this._drawSpectatorsOnPematang(ctx, cameraX, animTime, phase, 568);
+      // Kunci penonton 1:1 terhadap scroll background bg-harau agar kecepatan gerak searah & sinkron dengan itiak
+      const bgScrollX = -bgX;
+      const crowdSpan = bgW + 100;
+      const finishFestiveStart = Math.round(bgW * 0.82);
+      const finishFestiveEnd = Math.max(finishFestiveStart + 200, bgW - 40);
+      this._drawSpectatorsOnPematang(ctx, bgScrollX, animTime, phase, 568, {
+        crowdSpan,
+        finishFestiveStart,
+        finishFestiveEnd,
+        playerSpeedMps,
+      });
     }
 
-    _drawSpectatorsOnPematang(ctx, cameraX, animTime, phase, embY) {
+    _drawSpectatorsOnPematang(ctx, scrollX, animTime, phase, embY, options = {}) {
       const w = this.viewport.width;
-      // Kunci 1:1 terhadap dunia (cameraX) agar penonton diam mantap di tanah dan TIDAK ikut meluncur mengikuti kamera!
-      const worldParallax = cameraX;
+      // Kunci 1:1 terhadap scroll latar aktif (bgScrollX pada panorama atau cameraX pada vektor) agar penonton menapak mantap & bergerak sesuai kecepatan terbang itiak
+      const worldParallax = num(scrollX, 0);
       const energy = phase === 'finished' ? 1.45 : phase === 'racing' || phase === 'throwing' ? 1.2 : 0.95;
-      const stageClearMin = 42 - cameraX;
-      const stageClearMax = 382 - cameraX;
+      const speedRatio = clamp(num(options.playerSpeedMps, 0) / 30, 0, 1.4, 0);
+      const stageClearMin = 42 - worldParallax;
+      const stageClearMax = 382 - worldParallax;
 
-      const crowd = getNaturalSpectatorCrowd();
+      const crowd = getNaturalSpectatorCrowd(
+        options.crowdSpan,
+        options.finishFestiveStart,
+        options.finishFestiveEnd
+      );
       const visible = [];
       for (let i = 0; i < crowd.length; i += 1) {
         const sp = crowd[i];
@@ -997,7 +1016,10 @@
         const { sp, screenX, idx } = visible[v];
         const tpl = SPECTATOR_TEMPLATES[sp.tplIdx % SPECTATOR_TEMPLATES.length];
         const animRate = animTime * sp.speedMult * energy;
-        const bob = Math.abs(Math.sin(animRate * 6.0 + sp.phaseOffset)) * sp.jumpAmp * energy;
+        const distToDuck = Math.abs(screenX - this.viewport.playerScreenX);
+        const passProximity = phase === 'racing' ? Math.max(0, 1 - distToDuck / 260) : 0;
+        const cheerBoost = 1 + passProximity * 0.35 * speedRatio;
+        const bob = Math.abs(Math.sin(animRate * 6.0 + sp.phaseOffset)) * sp.jumpAmp * energy * cheerBoost;
         const wave = Math.sin(animRate * 7.8 + sp.phaseOffset);
         const groundY = embY + sp.yOffset;
         const baseY = groundY - 2 - bob;
@@ -1442,7 +1464,7 @@
       ctx.restore();
     }
 
-    _drawSawahAndSpectators(ctx, cameraX, animTime, phase, metersToPx) {
+    _drawSawahAndSpectators(ctx, cameraX, animTime, phase, metersToPx, playerSpeedMps = 0) {
       const w = this.viewport.width;
       const h = this.viewport.height;
       const gY = this.viewport.groundY; // 635
@@ -1474,7 +1496,12 @@
       ctx.fillRect(0, embY - 3, w, 5);
 
       // Animated spectators along the pematang sawah (skip start stage zone so 4 pajoki stay clear)
-      this._drawSpectatorsOnPematang(ctx, cameraX, animTime, phase, embY);
+      this._drawSpectatorsOnPematang(ctx, cameraX, animTime, phase, embY, {
+        crowdSpan: 15600,
+        finishFestiveStart: 13850,
+        finishFestiveEnd: 14650,
+        playerSpeedMps,
+      });
 
       // Main sawah wetland & mud bed from embankment down to bottom (GROUND_Y = 635)
       const fieldGrad = ctx.createLinearGradient(0, embY + 14, 0, h);

@@ -27,6 +27,43 @@
   let bgmStarting = false;
   let bgmRunId = 0;
 
+  // BGM Menu Awal (00:00 -> 00:47 berulang dengan fade-in & fade-out halus sampai Cutscene/Balapan)
+  const MENU_BGM_CONFIG = Object.freeze({
+    url: '/audio/menu/menu-bgm.mp3',
+    startSec: 0,
+    endSec: 47,
+    fadeInSec: 2.5,
+    fadeOutSec: 2.5,
+    volume: 0.42,
+  });
+  const CLICK_SFX_URL = '/audio/sfx/click.wav';
+
+  let menuBgmSourceNode = null;
+  let menuBgmGainNode = null;
+  let menuBgmAudioEl = null;
+  let menuBgmElTimer = null;
+  let menuBgmActive = false;
+  let menuBgmStarting = false;
+  let menuBgmPendingResume = false;
+  let menuBgmRunId = 0;
+  let lastClickSfxAt = 0;
+  let clickSfxBuffer = null;
+  let clickSfxDecoding = false;
+  const clickSfxPool = [];
+  let clickSfxPoolIdx = 0;
+
+  function computeMenuBgmEnvelope(posSec, cfg = MENU_BGM_CONFIG) {
+    const start = Math.max(0, Number(cfg.startSec) || 0);
+    const end = Math.max(start + 1, Number(cfg.endSec) || 47);
+    const dur = end - start;
+    const fadeIn = Math.min(Math.max(0.05, Number(cfg.fadeInSec) || 2.5), dur * 0.45);
+    const fadeOut = Math.min(Math.max(0.05, Number(cfg.fadeOutSec) || 2.5), dur * 0.45);
+    const elapsed = Math.max(0, Math.min(dur, (Number(posSec) || 0) - start));
+    if (elapsed < fadeIn) return elapsed / fadeIn;
+    if (elapsed > dur - fadeOut) return Math.max(0, (dur - elapsed) / fadeOut);
+    return 1.0;
+  }
+
   // Daftar file default agar tetap bisa diputar walau dibuka lewat file:// (tanpa server)
   const KNOWN_LOCAL_SHOUTS = [
     'taruih', 'capek', 'mantab', 'babayo_itiak_den', 'leyak_itiak_ang',
@@ -127,6 +164,17 @@
           recordDest = ctx.createMediaStreamDestination();
           masterGain.connect(recordDest);
         }
+      }
+      if (typeof ctx.addEventListener === 'function') {
+        ctx.addEventListener('statechange', () => {
+          if (ctx && ctx.state === 'running') {
+            decodeClickSfx(ctx);
+            if (menuBgmPendingResume && !muted && !menuBgmActive && !menuBgmStarting) {
+              menuBgmPendingResume = false;
+              startMenuBgm();
+            }
+          }
+        });
       }
     }
     if (ctx.state === 'suspended') {
@@ -325,7 +373,8 @@
     const bgmInfo = manifest.bgm;
     if (!bgmInfo?.available || !bgmInfo?.url) return false;
 
-    // Hentikan BGM lama SEBELUM mencatat myRun agar tidak membatalkan start baru
+    // Hentikan Menu BGM & BGM lama SEBELUM mencatat myRun agar tidak membatalkan start baru
+    stopMenuBgm(350);
     stopBgm();
     const myRun = ++bgmRunId;
     bgmStarting = true;
@@ -489,8 +538,308 @@
     }, 240);
   }
 
+  async function decodeClickSfx(ac) {
+    if (!ac || clickSfxBuffer || clickSfxDecoding) return clickSfxBuffer;
+    if (!isHttpOrigin() || typeof fetch !== 'function' || typeof ac.decodeAudioData !== 'function') return null;
+    clickSfxDecoding = true;
+    try {
+      let bytes = rawBgmBytesCache.get(CLICK_SFX_URL);
+      if (!bytes) {
+        const res = await fetch(CLICK_SFX_URL);
+        if (!res || !res.ok) return null;
+        bytes = await res.arrayBuffer();
+        rawBgmBytesCache.set(CLICK_SFX_URL, bytes);
+      }
+      const decoded = await ac.decodeAudioData(bytes.slice(0));
+      if (decoded) clickSfxBuffer = decoded;
+      return clickSfxBuffer;
+    } catch {
+      return null;
+    } finally {
+      clickSfxDecoding = false;
+    }
+  }
+
+  async function preloadClickSfx() {
+    if (!isHttpOrigin() || typeof fetch !== 'function') return null;
+    try {
+      let bytes = rawBgmBytesCache.get(CLICK_SFX_URL);
+      if (!bytes) {
+        const res = await fetch(CLICK_SFX_URL);
+        if (!res || !res.ok) return null;
+        bytes = await res.arrayBuffer();
+        rawBgmBytesCache.set(CLICK_SFX_URL, bytes);
+      }
+      if (ctx && ctx.state === 'running' && !clickSfxBuffer) {
+        decodeClickSfx(ctx);
+      }
+      return bytes;
+    } catch {
+      return null;
+    }
+  }
+
+  function fireWebAudioClick(ac) {
+    if (!ac || muted) return false;
+    const now = ac.currentTime;
+    if (clickSfxBuffer && typeof ac.createBufferSource === 'function') {
+      const src = ac.createBufferSource();
+      const gain = ac.createGain();
+      src.buffer = clickSfxBuffer;
+      gain.gain.setValueAtTime(0.92, now);
+      src.connect(gain);
+      gain.connect(getOutputNode(ac));
+      src.start(now);
+      return true;
+    }
+
+    decodeClickSfx(ac);
+    const out = getOutputNode(ac);
+    const osc1 = ac.createOscillator();
+    const gain1 = ac.createGain();
+    osc1.type = 'triangle';
+    osc1.frequency.setValueAtTime(1080, now);
+    if (typeof osc1.frequency.exponentialRampToValueAtTime === 'function') {
+      osc1.frequency.exponentialRampToValueAtTime(560, now + 0.055);
+    }
+    gain1.gain.setValueAtTime(0.001, now);
+    if (typeof gain1.gain.linearRampToValueAtTime === 'function') {
+      gain1.gain.linearRampToValueAtTime(0.55, now + 0.002);
+    } else {
+      gain1.gain.setValueAtTime(0.55, now + 0.002);
+    }
+    gain1.gain.exponentialRampToValueAtTime(0.0001, now + 0.075);
+    osc1.connect(gain1);
+    gain1.connect(out);
+    osc1.start(now);
+    osc1.stop(now + 0.085);
+
+    const osc2 = ac.createOscillator();
+    const gain2 = ac.createGain();
+    osc2.type = 'sine';
+    osc2.frequency.setValueAtTime(2450, now);
+    gain2.gain.setValueAtTime(0.001, now);
+    if (typeof gain2.gain.linearRampToValueAtTime === 'function') {
+      gain2.gain.linearRampToValueAtTime(0.30, now + 0.0015);
+    } else {
+      gain2.gain.setValueAtTime(0.30, now + 0.0015);
+    }
+    gain2.gain.exponentialRampToValueAtTime(0.0001, now + 0.038);
+    osc2.connect(gain2);
+    gain2.connect(out);
+    osc2.start(now);
+    osc2.stop(now + 0.045);
+    return true;
+  }
+
+  function fireHtmlAudioClick() {
+    if (muted) return false;
+    const AudioCtor = typeof global.Audio === 'function' ? global.Audio : null;
+    if (!AudioCtor) return false;
+    try {
+      if (clickSfxPool.length < 3) {
+        clickSfxPool.push(new AudioCtor(CLICK_SFX_URL));
+      }
+      const el = clickSfxPool[clickSfxPoolIdx % clickSfxPool.length];
+      clickSfxPoolIdx += 1;
+      el.currentTime = 0;
+      el.volume = Math.max(0, Math.min(1, 0.88 * masterVolume));
+      const p = el.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function preloadMenuBgmBytes() {
+    if (!isHttpOrigin() || typeof fetch !== 'function') return null;
+    const cached = rawBgmBytesCache.get(MENU_BGM_CONFIG.url);
+    if (cached) return cached;
+    try {
+      const res = await fetch(MENU_BGM_CONFIG.url);
+      if (!res || !res.ok) return null;
+      const bytes = await res.arrayBuffer();
+      rawBgmBytesCache.set(MENU_BGM_CONFIG.url, bytes);
+      return bytes;
+    } catch {
+      return null;
+    }
+  }
+
+  function stopMenuBgm(fadeMs = 420) {
+    menuBgmRunId += 1;
+    menuBgmActive = false;
+    menuBgmStarting = false;
+    menuBgmPendingResume = false;
+    if (menuBgmElTimer) {
+      clearInterval(menuBgmElTimer);
+      menuBgmElTimer = null;
+    }
+    if (menuBgmSourceNode) {
+      const srcToStop = menuBgmSourceNode;
+      const gainToFade = menuBgmGainNode;
+      menuBgmSourceNode = null;
+      menuBgmGainNode = null;
+      try { srcToStop.onended = null; } catch {}
+      if (gainToFade && ctx && fadeMs > 0) {
+        const now = ctx.currentTime;
+        const curGain = Number.isFinite(gainToFade.gain.value) ? Math.max(0.0001, gainToFade.gain.value) : MENU_BGM_CONFIG.volume;
+        gainToFade.gain.cancelScheduledValues(now);
+        gainToFade.gain.setValueAtTime(curGain, now);
+        gainToFade.gain.linearRampToValueAtTime(0.0001, now + fadeMs / 1000);
+        setTimeout(() => {
+          try { srcToStop.stop(); } catch {}
+        }, fadeMs + 30);
+      } else {
+        try { srcToStop.stop(); } catch {}
+      }
+    }
+    if (menuBgmAudioEl) {
+      try {
+        menuBgmAudioEl.pause();
+        menuBgmAudioEl.currentTime = 0;
+      } catch {}
+      menuBgmAudioEl = null;
+    }
+  }
+
+  function scheduleMenuBgmCycle(runId, buf) {
+    if (muted || !menuBgmActive || runId !== menuBgmRunId || !ctx || !buf) return;
+    const ac = ctx;
+    const dur = Number(buf.duration) > 0 ? Number(buf.duration) : MENU_BGM_CONFIG.endSec;
+    const segStart = Math.max(0, Math.min(dur > 1 ? dur - 1 : 0, MENU_BGM_CONFIG.startSec));
+    const segEnd = Math.min(MENU_BGM_CONFIG.endSec, dur);
+    const segDur = Math.max(1, segEnd - segStart);
+    const fadeIn = Math.min(Math.max(0.05, MENU_BGM_CONFIG.fadeInSec), segDur * 0.45);
+    const fadeOut = Math.min(Math.max(0.05, MENU_BGM_CONFIG.fadeOutSec), segDur * 0.45);
+
+    const src = ac.createBufferSource();
+    const gain = ac.createGain();
+    src.buffer = buf;
+    src.loop = false;
+
+    const now = ac.currentTime;
+    const holdAt = Math.max(fadeIn, segDur - fadeOut);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(MENU_BGM_CONFIG.volume, now + fadeIn);
+    gain.gain.setValueAtTime(MENU_BGM_CONFIG.volume, now + holdAt);
+    gain.gain.linearRampToValueAtTime(0.0001, now + segDur);
+
+    src.connect(gain);
+    gain.connect(getOutputNode(ac));
+
+    menuBgmSourceNode = src;
+    menuBgmGainNode = gain;
+
+    src.onended = () => {
+      if (menuBgmSourceNode === src) {
+        menuBgmSourceNode = null;
+        menuBgmGainNode = null;
+      }
+      if (menuBgmActive && !muted && runId === menuBgmRunId) {
+        scheduleMenuBgmCycle(runId, buf);
+      }
+    };
+
+    src.start(now, segStart, segDur);
+  }
+
+  async function startMenuBgm() {
+    if (muted) return false;
+    const elRunning = Boolean(menuBgmAudioEl && !menuBgmAudioEl.paused);
+    const ctxRunning = Boolean(menuBgmSourceNode && ctx && ctx.state === 'running');
+    if (menuBgmStarting || (menuBgmActive && (ctxRunning || elRunning))) {
+      return true;
+    }
+
+    stopBgm();
+    stopMenuBgm(0);
+    const myRun = ++menuBgmRunId;
+    menuBgmStarting = true;
+
+    try {
+      if (isHttpOrigin()) {
+        const ac = ensureContext();
+        if (ac) {
+          if (ac.state === 'suspended') {
+            await Promise.race([
+              ac.resume().catch(() => {}),
+              new Promise((resolve) => setTimeout(resolve, 250)),
+            ]);
+          }
+          if (ac.state !== 'running') {
+            menuBgmPendingResume = true;
+            preloadMenuBgmBytes();
+            return false;
+          }
+          menuBgmPendingResume = false;
+
+          try {
+            let buf = decodedBufferCache.get(MENU_BGM_CONFIG.url);
+            if (!buf) {
+              let rawBytes = rawBgmBytesCache.get(MENU_BGM_CONFIG.url);
+              if (!rawBytes) {
+                if (typeof fetch !== 'function') throw new Error('fetch unavailable');
+                const res = await fetch(MENU_BGM_CONFIG.url);
+                if (!res || !res.ok) throw new Error('Menu BGM HTTP ' + (res && res.status));
+                rawBytes = await res.arrayBuffer();
+                rawBgmBytesCache.set(MENU_BGM_CONFIG.url, rawBytes);
+              }
+              buf = await ac.decodeAudioData(rawBytes.slice(0));
+              decodedBufferCache.set(MENU_BGM_CONFIG.url, buf);
+            }
+            if (muted || myRun !== menuBgmRunId) return false;
+            menuBgmActive = true;
+            scheduleMenuBgmCycle(myRun, buf);
+            return true;
+          } catch {
+            // Lanjut ke fallback HTMLAudioElement
+          }
+        }
+      }
+
+      if (muted || myRun !== menuBgmRunId) return false;
+      const AudioCtor = typeof global.Audio === 'function' ? global.Audio : null;
+      if (!AudioCtor) return false;
+
+      try {
+        const audioEl = new AudioCtor(MENU_BGM_CONFIG.url);
+        audioEl.loop = false;
+        audioEl.currentTime = MENU_BGM_CONFIG.startSec;
+        audioEl.volume = 0.001;
+        await audioEl.play();
+        if (muted || myRun !== menuBgmRunId) {
+          audioEl.pause();
+          return false;
+        }
+        menuBgmAudioEl = audioEl;
+        menuBgmActive = true;
+        menuBgmElTimer = setInterval(() => {
+          if (!menuBgmAudioEl || !menuBgmActive || muted) return;
+          if (menuBgmAudioEl.currentTime >= MENU_BGM_CONFIG.endSec || menuBgmAudioEl.ended) {
+            menuBgmAudioEl.currentTime = MENU_BGM_CONFIG.startSec;
+            menuBgmAudioEl.volume = 0.001;
+            if (menuBgmAudioEl.paused) {
+              menuBgmAudioEl.play().catch(() => {});
+            }
+            return;
+          }
+          const env = computeMenuBgmEnvelope(menuBgmAudioEl.currentTime, MENU_BGM_CONFIG);
+          menuBgmAudioEl.volume = Math.max(0, Math.min(1, MENU_BGM_CONFIG.volume * env * masterVolume));
+        }, 50);
+        return true;
+      } catch {
+        return false;
+      }
+    } finally {
+      if (myRun === menuBgmRunId) menuBgmStarting = false;
+    }
+  }
+
   async function startBgm() {
     if (muted) return;
+    stopMenuBgm(350);
     if (!manifestLoaded) {
       await refreshManifest();
     }
@@ -502,6 +851,7 @@
   }
 
   function startCutsceneBgmLoop() {
+    stopMenuBgm(350);
     stopBgm();
     if (muted) return;
     if (!ensureContext()) return;
@@ -1157,8 +1507,13 @@
     },
 
     unlock() {
-      ensureContext();
+      const ac = ensureContext();
       refreshBrowserVoices();
+      preloadMenuBgmBytes();
+      preloadClickSfx();
+      if (ac && ac.state === 'running' && !clickSfxBuffer) {
+        decodeClickSfx(ac);
+      }
       if (!manifestLoaded) {
         refreshManifest().then(() => preloadBgmBuffer());
       } else {
@@ -1173,6 +1528,7 @@
       }
       if (muted) {
         stopBgm();
+        stopMenuBgm(120);
         clearVoiceQueue(true);
       }
       return muted;
@@ -1200,6 +1556,10 @@
       if (bgmAudioEl) {
         if (isPaused) bgmAudioEl.pause();
         else if (!muted) bgmAudioEl.play().catch(() => {});
+      }
+      if (menuBgmAudioEl) {
+        if (isPaused) menuBgmAudioEl.pause();
+        else if (!muted && menuBgmActive) menuBgmAudioEl.play().catch(() => {});
       }
     },
 
@@ -1275,6 +1635,7 @@
     },
 
     destroy() {
+      stopMenuBgm(0);
       stopBgm();
       clearVoiceQueue(true);
     },
@@ -1293,6 +1654,8 @@
         bgmConfig: getActiveBgmConfig(),
         bgmSynthActive: Boolean(bgmTimer),
         bgmBoosted,
+        menuBgmActive,
+        menuBgmStarting,
         finishAudioLock,
         lastPlayedVoiceId,
         lastPlayedFinishId,
@@ -1304,6 +1667,15 @@
       };
     },
 
+    MENU_BGM_CONFIG,
+    CLICK_SFX_URL,
+    computeMenuBgmEnvelope,
+    startMenuBgm,
+    stopMenuBgm,
+    isMenuBgmPlaying() {
+      return Boolean(menuBgmActive);
+    },
+
     resetRaceAudioState() {
       finishAudioLock = false;
       bgmBoosted = false;
@@ -1312,6 +1684,7 @@
 
     startRaceBgm() {
       finishAudioLock = false;
+      stopMenuBgm(350);
       if ((bgmPlayingCustom || bgmStarting) && !muted) {
         if (ctx && ctx.state === 'suspended') {
           ctx.resume().catch(() => {});
@@ -1359,6 +1732,34 @@
     getRecordingAudioStream() {
       ensureContext();
       return recordDest ? recordDest.stream : null;
+    },
+
+    playClick() {
+      if (muted) return;
+      const nowMs = Date.now();
+      if (nowMs - lastClickSfxAt < 35) return;
+      lastClickSfxAt = nowMs;
+
+      const ac = ensureContext();
+      if (ac) {
+        if (ac.state === 'running') {
+          fireWebAudioClick(ac);
+          return;
+        }
+        if (ac.state === 'suspended' && typeof ac.resume === 'function') {
+          Promise.resolve(ac.resume())
+            .then(() => {
+              if (muted) return;
+              if (ac.state === 'running') fireWebAudioClick(ac);
+              else fireHtmlAudioClick();
+            })
+            .catch(() => {
+              if (!muted) fireHtmlAudioClick();
+            });
+          return;
+        }
+      }
+      fireHtmlAudioClick();
     },
 
     playQuack() {
@@ -1734,6 +2135,8 @@
 
   if (global && typeof global.addEventListener === 'function') {
     global.addEventListener('DOMContentLoaded', () => {
+      preloadMenuBgmBytes();
+      preloadClickSfx();
       refreshManifest().then(() => preloadBgmBuffer());
       refreshBrowserVoices();
     });

@@ -29,7 +29,7 @@
       id: 'pacu-itiak',
       tag: 'Tradisi',
       title: 'Pacu Itiak Payakumbuh',
-      image: '/images/encyclopedia/pacu-itiak.svg',
+      image: '/images/encyclopedia/pacu-itiak.jpg',
       description: 'Tradisi balapan itik terbang khas Payakumbuh dan Kabupaten Lima Puluh Kota yang digelar di atas hamparan sawah.',
       fact: 'Dikenal sejak 1928 sebagai hiburan rakyat pasca-panen dan kini menjadi ikon wisata budaya Sumatera Barat.',
     },
@@ -37,7 +37,7 @@
       id: 'itiak-dareh',
       tag: 'Satwa',
       title: 'Itiak Dareh (Itik Muda)',
-      image: '/images/encyclopedia/itiak-dareh.svg',
+      image: '/images/encyclopedia/itiak-dareh.jpg',
       description: 'Itik betina muda berumur 4–6 bulan yang belum bertelur, ringan, lincah, dan mampu terbang ratusan meter.',
       fact: 'Pajoki melatih itiak dareh mengenali arah lemparan dan suara sorakan agar tetap lurus menuju garis finish.',
     },
@@ -45,7 +45,7 @@
       id: 'marawa',
       tag: 'Adat',
       title: 'Bendera Adat Marawa',
-      image: '/images/encyclopedia/marawa.svg',
+      image: '/images/encyclopedia/marawa.jpg',
       description: 'Panji kebesaran Minangkabau tiga warna: Hitam (tahan tapo/keteguhan), Merah (keberanian), dan Kuning (keagungan).',
       fact: 'Tiga warna Marawa juga melambangkan Luhak Nan Tigo: Luhak Tanah Datar, Agam, dan Lima Puluh Kota.',
     },
@@ -53,7 +53,7 @@
       id: 'lembah-harau',
       tag: 'Geografi',
       title: 'Tebing Lembah Harau',
-      image: '/images/encyclopedia/lembah-harau.svg',
+      image: '/images/encyclopedia/lembah-harau.jpg',
       description: 'Lembah hijau subur diapit tebing granit menjulang di Lima Puluh Kota yang menjadi latar ikonik arena balapan.',
       fact: 'Dinding tebing curam setinggi 100–200 meter menciptakan arus angin lembah yang menantang penerbangan itik.',
     },
@@ -61,7 +61,7 @@
       id: 'rumah-gadang',
       tag: 'Arsitektur',
       title: 'Rumah Gadang Atap Gonjong',
-      image: '/images/encyclopedia/rumah-gadang.svg',
+      image: '/images/encyclopedia/rumah-gadang.jpg',
       description: 'Rumah adat Minangkabau beratap melengkung runcing (gonjong) yang melambangkan kearifan dan kebersamaan kaum.',
       fact: 'Bentuk gonjong yang melengkung ke langit kerap dikaitkan dengan tanduk kerbau dan haluan kapal nenek moyang.',
     },
@@ -69,7 +69,7 @@
       id: 'pucuak-rabuang',
       tag: 'Ornamen',
       title: 'Motif Pucuak Rabuang',
-      image: '/images/encyclopedia/pucuak-rabuang.svg',
+      image: '/images/encyclopedia/pucuak-rabuang.jpg',
       description: 'Ornamen ukiran pucuk rebung bambu yang melambangkan pertumbuhan, manfaat sepanjang hayat, dan keseimbangan hidup.',
       fact: 'Bambu muda berguna sebagai bahan pangan, saat dewasa menjadi bangunan, dan selalu lentur diterpa angin.',
     },
@@ -77,7 +77,7 @@
       id: 'alam-takambang',
       tag: 'Falsafah',
       title: 'Alam Takambang Jadi Guru',
-      image: '/images/encyclopedia/alam-takambang.svg',
+      image: '/images/encyclopedia/alam-takambang.jpg',
       description: 'Falsafah Minangkabau bahwa alam semesta—angin, sawah, dan gerak satwa—adalah sumber ilmu dan kebijaksanaan.',
       fact: 'Dalam Pacu Itiak, pajoki membaca arah angin sawah dan karakter itik sebelum menentukan momen lemparan terbaik.',
     },
@@ -100,7 +100,7 @@
       `<rect x="240" y="52" width="160" height="30" rx="15" fill="#dc2626"/>` +
       `<text x="320" y="72" text-anchor="middle" fill="#fef9c3" font-family="sans-serif" font-size="14" font-weight="bold">${safeTag}</text>` +
       `<text x="320" y="318" text-anchor="middle" fill="#fde047" font-family="sans-serif" font-size="25" font-weight="bold">${safeTitle}</text>` +
-      `<text x="320" y="352" text-anchor="middle" fill="#e2e8f0" font-family="sans-serif" font-size="14">Tema Marawa • Siap Tampil Otomatis Saat Aset Azmi Masuk</text>` +
+      `<text x="320" y="352" text-anchor="middle" fill="#e2e8f0" font-family="sans-serif" font-size="14">Tema Marawa • Budaya Minangkabau</text>` +
       `</svg>`;
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   }
@@ -135,6 +135,7 @@
       btnOpenLeaderboard: $('btn-open-leaderboard'),
       btnOpenJson: $('btn-open-json'),
       btnMute: $('btn-mute'),
+      muteLabel: $('mute-label'),
 
       screenHome: $('screen-home'),
       homeMainView: $('home-main-view'),
@@ -158,6 +159,7 @@
       inputDuckName: $('input-duck-name'),
       inputRecipe: $('input-recipe'),
       btnVoiceRecipe: $('btn-voice-recipe'),
+      btnVoiceRecipeLabel: $('voice-recipe-label'),
       voiceRecipeStatus: $('voice-recipe-status'),
       btnRacik: $('btn-racik'),
       prepStatus: $('prep-status'),
@@ -442,7 +444,7 @@
           (profile && typeof profile.recipeWarning === 'string' && profile.recipeWarning.trim()) ||
           `Peringatan! Racikan ngasal atau bukan makanan membuat total statistik itik jatuh ke ${statTotal}/27 (${maxFlaps} kepak) dan tidak akan bisa menang melawan itik lawan!`;
         if (els.prepRecipeAlert) els.prepRecipeAlert.hidden = false;
-        setText(els.prepRecipeAlertTitle, '⚠️ Peringatan Tuo Itiak: Racikan Ngasal / Bukan Makanan!');
+        setText(els.prepRecipeAlertTitle, 'Peringatan Tuo Itiak: Racikan Ngasal / Bukan Makanan');
         setText(els.prepRecipeAlertMsg, `${warningText} (Total stat: ${statTotal}/27 • Kepak: ${maxFlaps})`);
         if (els.inputRecipe) els.inputRecipe.classList.add('is-invalid');
         if (els.prepStatus) els.prepStatus.classList.add('is-danger');
@@ -460,6 +462,20 @@
       if (state.podiumDelayTimer !== null) {
         clearTimeout(state.podiumDelayTimer);
         state.podiumDelayTimer = null;
+      }
+    }
+
+    function shouldPlayMenuBgm() {
+      if (state.cutsceneActive) return false;
+      if (state.activeScreen === 'home') return state.homeView !== 'done';
+      return state.activeScreen === 'prep';
+    }
+
+    function syncMenuBgm() {
+      if (shouldPlayMenuBgm()) {
+        playAudioSafe('startMenuBgm');
+      } else {
+        playAudioSafe('stopMenuBgm', 400);
       }
     }
 
@@ -513,6 +529,7 @@
       });
 
       state.activeScreen = screenName;
+      syncMenuBgm();
       return true;
     }
 
@@ -528,6 +545,7 @@
       if (state.engine) {
         state.engine.stop();
       }
+      playAudioSafe('stopMenuBgm', 350);
       playAudioSafe('stopRaceBgm');
       playAudioSafe('clearVoiceQueue', true);
       setHomeView('done');
@@ -566,13 +584,21 @@
           imgEl.src = spriteSrc;
           imgEl.alt = profile.duckName || 'Itiak Pacu';
           imgEl.onerror = () => {
-            containerEl.textContent = '🦆';
+            containerEl.textContent = 'Itiak';
           };
           containerEl.appendChild(imgEl);
           return;
         }
       }
-      containerEl.textContent = '🦆';
+      containerEl.innerHTML = '';
+      const fallbackImg = doc.createElement('img');
+      fallbackImg.className = 'duck-swatch-img';
+      fallbackImg.src = '/images/game/itik-2.png';
+      fallbackImg.alt = profile.duckName || 'Itiak Pacu';
+      fallbackImg.onerror = () => {
+        containerEl.textContent = 'Itiak';
+      };
+      containerEl.appendChild(fallbackImg);
     }
 
     function renderProfilePreview(profile) {
@@ -657,7 +683,7 @@
       state.isRaciking = true;
       if (els.btnRacik) {
         els.btnRacik.disabled = true;
-        els.btnRacik.textContent = '⏳ Meracik...';
+        els.btnRacik.textContent = 'Meracik...';
       }
       setText(els.prepStatus, 'Menyiapkan itiak...');
 
@@ -670,13 +696,13 @@
         setText(
           els.prepStatus,
           isBadRecipe
-            ? `⚠️ Racikan ngasal / bukan makanan! Stat itik sangat buruk (${statTotal ?? '?'}/27).`
-            : '✅ Racikan siap!'
+            ? `Racikan tidak layak — statistik itiak turun (${statTotal ?? '?'}/27).`
+            : 'Racikan siap.'
         );
         if (isBadRecipe) {
           const toastMsg =
             (typeof res.recipeWarning === 'string' && res.recipeWarning.trim()) ||
-            `⚠️ Racikan "${recipe || '(kosong)'}" ngasal / bukan makanan itik! Statistik itik jatuh ke ${statTotal ?? '?'}/27.`;
+            `Racikan "${recipe || '(kosong)'}" ngasal / bukan makanan itik! Statistik itik jatuh ke ${statTotal ?? '?'}/27.`;
           showToast(toastMsg, 'danger', 5500);
           playAudioSafe('playEmptyStamina');
         } else {
@@ -687,7 +713,7 @@
         state.isRaciking = false;
         if (els.btnRacik) {
           els.btnRacik.disabled = false;
-          els.btnRacik.textContent = '✨ Racik Itiak';
+          els.btnRacik.textContent = 'Racik Itiak';
         }
       }
     }
@@ -709,7 +735,7 @@
       if (els.hudFlapsFill) els.hudFlapsFill.style.width = `${Math.min(100, (flapsRem / maxFlaps) * 100)}%`;
 
       const turboCharge = Math.min(100, Math.max(0, Math.round(snapshot.turboCharge || 0)));
-      setText(els.hudTurboLabel, '⚡ Turbo');
+      setText(els.hudTurboLabel, 'Turbo');
       setText(
         els.hudTurboCharge,
         snapshot.turboActive ? `AKTIF ${(snapshot.turboTimer || 0).toFixed(1)}s` : `${turboCharge}%`
@@ -728,9 +754,9 @@
         els.btnTouchFlapLabel.textContent =
           snapshot.phase === 'launching'
             ? snapshot.startSignalFired
-              ? '🎯 LAPEH! LEMPAR!'
-              : '⏳ TUNGGU LAPEH...'
-            : '🪽 KEPAK';
+              ? 'LAPEH! LEMPAR!'
+              : 'TUNGGU LAPEH...'
+            : 'KEPAK';
       }
 
       if (els.hudPhaseBanner) {
@@ -739,34 +765,34 @@
             const finCount = snapshot.rivalsFinishedCount || 0;
             els.hudPhaseBanner.textContent =
               finCount > 0
-                ? '🚨 Lawan sudah finis — tekan SPASI!'
-                : '🟢 LAPEH! Tekan SPASI / Tap LEMPAR sekarang!';
+                ? 'Lawan sudah finis — tekan SPASI!'
+                : 'LAPEH! Tekan SPASI sekarang!';
             const nowTs = Date.now();
             if (nowTs - state.lastLaunchTickTs >= 240) {
               state.lastLaunchTickTs = nowTs;
               playAudioSafe('playLaunchTick', snapshot.launchMeter);
             }
           } else {
-            els.hudPhaseBanner.textContent = '⏳ Tunggu aba-aba 1... 2... 3... LAPEH!';
+            els.hudPhaseBanner.textContent = 'Tunggu aba-aba 1... 2... 3... LAPEH!';
           }
         } else if (snapshot.phase === 'throwing') {
           els.hudPhaseBanner.textContent = 'Itiak meluncur!';
         } else if (snapshot.phase === 'racing') {
           if (snapshot.stunTimer > 0) {
-            els.hudPhaseBanner.textContent = `💥 STUN ${snapshot.stunTimer.toFixed(1)} dtk!`;
+            els.hudPhaseBanner.textContent = `STUN ${snapshot.stunTimer.toFixed(1)} dtk!`;
           } else if (snapshot.turboActive) {
-            els.hudPhaseBanner.textContent = '⚡ TURBO AKTIF!';
+            els.hudPhaseBanner.textContent = 'TURBO AKTIF!';
           } else if (turboReady) {
-            els.hudPhaseBanner.textContent = '⚡ TURBO SIAP — Tekan E!';
+            els.hudPhaseBanner.textContent = 'TURBO SIAP — Tekan E!';
           } else if (flapsRem <= 1) {
-            els.hudPhaseBanner.textContent = '⚠️ Stamina tipis — ambil Padi Emas!';
+            els.hudPhaseBanner.textContent = 'Stamina tipis — ambil Padi Emas!';
           } else {
-            els.hudPhaseBanner.textContent = 'SPASI: Kepak • E: Turbo';
+            els.hudPhaseBanner.textContent = 'SPASI: Kepak  •  E: Turbo';
           }
         } else if (snapshot.phase === 'finished') {
-          els.hudPhaseBanner.textContent = `🏁 Finis #${snapshot.rank}!`;
+          els.hudPhaseBanner.textContent = `Finis #${snapshot.rank}!`;
         } else if (snapshot.phase === 'eliminated') {
-          els.hudPhaseBanner.textContent = '💥 Tereliminasi!';
+          els.hudPhaseBanner.textContent = 'Tereliminasi!';
         }
       }
     }
@@ -775,7 +801,7 @@
       if (!els.btnFfCutscene) return;
       const isFast = multiplier >= 1.5;
       els.btnFfCutscene.classList.toggle('is-active', isFast);
-      els.btnFfCutscene.textContent = isFast ? '⏩ 2x (Aktif)' : '⏩ 1x';
+      els.btnFfCutscene.textContent = isFast ? '2x (Aktif)' : '1x';
       els.btnFfCutscene.setAttribute('aria-pressed', isFast ? 'true' : 'false');
     }
 
@@ -784,7 +810,7 @@
       const text = payload.revealedMinang || '';
       setText(els.cutsceneLineMinang, text ? `“${text}”` : '“…”');
       if (els.cutsceneStatusIndicator) {
-        const status = payload.statusText || (payload.done ? '✨ Lanjut adegan berikutnya...' : '🔊 Sedang berbicara...');
+        const status = payload.statusText || (payload.done ? 'Lanjut adegan berikutnya...' : 'Sedang berbicara...');
         els.cutsceneStatusIndicator.textContent = status;
         els.cutsceneStatusIndicator.classList.toggle('is-ready', Boolean(payload.done && status.includes('Lanjut')));
       }
@@ -793,14 +819,14 @@
     function updateCutsceneHud(beat, index, total) {
       if (!beat) return;
       const dlg = beat.dialogue || {};
-      const badge = dlg.badge || beat.badge || beat.speaker || '🌾 PESTA PANEN';
+      const badge = dlg.badge || beat.badge || beat.speaker || 'PESTA PANEN';
       const minang = dlg.minang || beat.lineMinang || '';
       const indo = dlg.indo || beat.lineIndo || '';
       setText(els.cutsceneSpeakerBadge, badge);
       setText(els.cutsceneLineMinang, minang ? `“${minang.slice(0, Math.min(24, minang.length))}…”` : '');
       setText(els.cutsceneLineIndo, indo);
       if (els.cutsceneStatusIndicator) {
-        els.cutsceneStatusIndicator.textContent = '🔊 Sedang berbicara...';
+        els.cutsceneStatusIndicator.textContent = 'Sedang berbicara...';
         els.cutsceneStatusIndicator.classList.remove('is-ready');
       }
       if (els.cutsceneDots) {
@@ -844,6 +870,7 @@
       ensureAudioUnlocked();
       stopRecipeVoice();
       closeAllModals();
+      playAudioSafe('stopMenuBgm', 380);
       if (audio && typeof audio.resetRaceAudioState === 'function') {
         audio.resetRaceAudioState();
       }
@@ -881,6 +908,7 @@
       }
 
       ensureAudioUnlocked();
+      playAudioSafe('stopMenuBgm', 380);
       if (audio && typeof audio.resetRaceAudioState === 'function') {
         audio.resetRaceAudioState();
       } else {
@@ -935,6 +963,15 @@
       return true;
     }
 
+    function createRankBadge(rankNumber) {
+      const n = Number(rankNumber);
+      const cls = n === 1 ? 'rank-1' : n === 2 ? 'rank-2' : n === 3 ? 'rank-3' : 'rank-other';
+      const badge = doc.createElement('span');
+      badge.className = `rank-num ${cls}`;
+      badge.textContent = Number.isFinite(n) && n > 0 ? String(n) : '-';
+      return badge;
+    }
+
     function renderLeaderboardList(listEl, entries, highlightId = null, rich = false) {
       if (!listEl) return;
       listEl.innerHTML = '';
@@ -944,20 +981,24 @@
         listEl.appendChild(li);
         return;
       }
-      const medals = ['🥇', '🥈', '🥉'];
       entries.forEach((entry, idx) => {
         const li = doc.createElement('li');
         if (highlightId && entry.id === highlightId) li.classList.add('is-highlight');
         const sec = Number.isFinite(entry.timeSeconds)
           ? entry.timeSeconds.toFixed(2)
           : ((Number(entry.timeMs) || 0) / 1000).toFixed(2);
+        const pos = idx + 1;
 
         if (!rich) {
-          const left = doc.createElement('span');
-          left.textContent = `${medals[idx] || `#${idx + 1}`} ${entry.duckName} (${entry.playerName || 'Pajoki'})`;
+          const leftWrap = doc.createElement('span');
+          leftWrap.className = 'standings-left';
+          leftWrap.appendChild(createRankBadge(pos));
+          const nameSpan = doc.createElement('span');
+          nameSpan.textContent = `${entry.duckName} (${entry.playerName || 'Pajoki'})`;
+          leftWrap.appendChild(nameSpan);
           const right = doc.createElement('strong');
           right.textContent = `${sec} dtk`;
-          li.appendChild(left);
+          li.appendChild(leftWrap);
           li.appendChild(right);
           listEl.appendChild(li);
           return;
@@ -966,9 +1007,8 @@
         const main = doc.createElement('div');
         main.className = 'lb-entry-main';
 
-        const medal = doc.createElement('span');
-        medal.className = 'lb-medal';
-        medal.textContent = medals[idx] || `#${idx + 1}`;
+        const medal = createRankBadge(pos);
+        medal.classList.add('lb-medal');
 
         const info = doc.createElement('div');
         info.className = 'lb-entry-info';
@@ -1073,14 +1113,14 @@
       );
 
       const badgeText = telemetry.leftAtStart
-        ? '⏱️ TERTINGGAL'
+        ? 'TERTINGGAL'
         : eliminated
-          ? '💥 TERELIMINASI'
+          ? 'TERELIMINASI'
           : rank === 1
-            ? '🏆 JUARA #1'
+            ? 'JUARA #1'
             : rank <= 3
-              ? `🏅 PODIUM #${rank}`
-              : `🦆 FINIS #${rank}`;
+              ? `PODIUM #${rank}`
+              : `FINIS #${rank}`;
 
       setText(els.podiumBadge, badgeText);
       if (els.podiumBadge) {
@@ -1120,13 +1160,15 @@
 
       if (els.podiumStandings) {
         els.podiumStandings.innerHTML = '';
-        const standMedals = ['🥇', '🥈', '🥉'];
-        telemetry.standings.forEach((row) => {
+        telemetry.standings.forEach((row, idx) => {
           const li = doc.createElement('li');
           if (row.isPlayer) li.classList.add('is-player');
+          const leftWrap = doc.createElement('span');
+          leftWrap.className = 'standings-left';
+          leftWrap.appendChild(createRankBadge(row.rank || idx + 1));
           const left = doc.createElement('span');
-          const medalLabel = standMedals[(row.rank || 99) - 1] || `#${row.rank || '-'}`;
-          left.textContent = `${medalLabel} ${row.duckName || 'Itiak'}${row.isPlayer ? ' (Kamu)' : ''}`;
+          left.textContent = `${row.duckName || 'Itiak'}${row.isPlayer ? ' (Kamu)' : ''}`;
+          leftWrap.appendChild(left);
           const right = doc.createElement('strong');
           right.textContent =
             row.status === 'eliminated'
@@ -1134,7 +1176,7 @@
               : row.finishTimeMs
                 ? `${(Number(row.finishTimeMs) / 1000).toFixed(2)} dtk`
                 : `${Math.round(row.distance || 0)} m`;
-          li.appendChild(left);
+          li.appendChild(leftWrap);
           li.appendChild(right);
           els.podiumStandings.appendChild(li);
         });
@@ -1231,7 +1273,7 @@
 
       if (els.podiumRecordBadge) {
         if (!eliminated && finalLbRes && finalLbRes.madeTop5) {
-          els.podiumRecordBadge.textContent = `🎉 Rekor #${finalLbRes.position}!`;
+          els.podiumRecordBadge.textContent = `Rekor Baru #${finalLbRes.position}`;
           els.podiumRecordBadge.hidden = false;
         } else {
           els.podiumRecordBadge.textContent = '';
@@ -1268,7 +1310,11 @@
       }
       if (els.btnVoiceRecipe) {
         els.btnVoiceRecipe.classList.remove('listening');
-        els.btnVoiceRecipe.textContent = '🎤 Suara';
+        if (els.btnVoiceRecipeLabel) {
+          els.btnVoiceRecipeLabel.textContent = 'Suara';
+        } else {
+          els.btnVoiceRecipe.textContent = 'Suara';
+        }
       }
     }
 
@@ -1322,9 +1368,13 @@
         state.recipeListening = true;
         if (els.btnVoiceRecipe) {
           els.btnVoiceRecipe.classList.add('listening');
-          els.btnVoiceRecipe.textContent = '⏹️ Stop';
+          if (els.btnVoiceRecipeLabel) {
+            els.btnVoiceRecipeLabel.textContent = 'Hentikan';
+          } else {
+            els.btnVoiceRecipe.textContent = 'Hentikan';
+          }
         }
-        setRecipeVoiceStatus('🎙️ Sebutkan bahan resep...');
+        setRecipeVoiceStatus('Sebutkan bahan resep...');
         rec.start();
         return true;
       } catch {
@@ -1358,7 +1408,7 @@
       }
       if (els.btnVoiceTurbo) {
         els.btnVoiceTurbo.classList.remove('listening');
-        els.btnVoiceTurbo.textContent = '🎤 Mic';
+        els.btnVoiceTurbo.textContent = 'Mic';
       }
       setVoiceTurboBanner('', false);
     }
@@ -1371,10 +1421,10 @@
         const res = state.engine.activateTurbo();
         if (res && res.ok) {
           updateRaceHud(state.engine.getSnapshot());
-          setVoiceTurboBanner(`⚡ Suara "${clean}" terdeteksi → TURBO AKTIF!`, true);
+          setVoiceTurboBanner(`Suara "${clean}" terdeteksi — TURBO AKTIF!`, true);
           return true;
         }
-        setVoiceTurboBanner(`🎤 "${clean}" terdengar (Turbo masih mengisi...)`, true);
+        setVoiceTurboBanner(`"${clean}" terdengar (Turbo masih mengisi...)`, true);
       }
       return false;
     }
@@ -1387,7 +1437,7 @@
 
       const SpeechCtor = getSpeechRecognitionCtor(scope);
       if (!SpeechCtor) {
-        setVoiceTurboBanner('Browser belum mendukung kontrol suara mic. Gunakan tombol E atau tap ⚡ TURBO.', true);
+        setVoiceTurboBanner('Browser belum mendukung kontrol suara mic. Gunakan tombol E atau tap TURBO.', true);
         return false;
       }
 
@@ -1407,7 +1457,7 @@
         rec.onerror = (event) => {
           const code = event && event.error ? event.error : 'error';
           if (code === 'not-allowed') {
-            setVoiceTurboBanner('Izin mikrofon ditolak. Gunakan tombol E atau tap ⚡ TURBO.', true);
+            setVoiceTurboBanner('Izin mikrofon ditolak. Gunakan tombol E atau tap TURBO.', true);
             stopTurboVoice();
           }
         };
@@ -1426,14 +1476,14 @@
         state.turboListening = true;
         if (els.btnVoiceTurbo) {
           els.btnVoiceTurbo.classList.add('listening');
-          els.btnVoiceTurbo.textContent = '🎤 ON';
+          els.btnVoiceTurbo.textContent = 'Mic Aktif';
         }
-        setVoiceTurboBanner('🎙️ Mic aktif! Teriak "TURBO!" atau "GAS!" saat energi penuh.', true);
+        setVoiceTurboBanner('Mic aktif! Teriak "TURBO!" atau "GAS!" saat energi penuh.', true);
         rec.start();
         return true;
       } catch {
         stopTurboVoice();
-        setVoiceTurboBanner('Gagal mengaktifkan mic. Gunakan tombol E atau tap ⚡ TURBO.', true);
+        setVoiceTurboBanner('Gagal mengaktifkan mic. Gunakan tombol E atau tap TURBO.', true);
         return false;
       }
     }
@@ -1663,7 +1713,7 @@
       if (els.encInputFact) els.encInputFact.value = '';
       if (els.encInputUrl) els.encInputUrl.value = '';
       if (els.encInputFile) els.encInputFile.value = '';
-      setText(els.encUploadStatus, '✅ Topik baru ditambahkan ke Ensiklopedia Mini!');
+      setText(els.encUploadStatus, 'Topik baru ditambahkan ke Ensiklopedia Mini!');
       toggleEncAddPanel(false);
       renderEncyclopediaTopic(state.encTopics.length - 1);
       return newTopic;
@@ -1690,7 +1740,7 @@
       setText(els.encTopicDesc, topic.description);
 
       if (els.encTopicFact) {
-        els.encTopicFact.textContent = topic.fact ? `💡 Fakta Budaya: ${topic.fact}` : '';
+        els.encTopicFact.textContent = topic.fact ? `Fakta Budaya: ${topic.fact}` : '';
         els.encTopicFact.hidden = !topic.fact;
       }
 
@@ -1712,22 +1762,34 @@
 
       if (els.encImage) {
         const fallbackUrl = buildMarawaFallbackSvg(topic.title, topic.tag);
+        const showCustomBadge = () => {
+          if (!els.encImageBadge) return;
+          if (topic.custom) {
+            els.encImageBadge.hidden = false;
+            setText(els.encImageBadge, 'Gambar Kustom');
+          } else {
+            els.encImageBadge.hidden = true;
+            setText(els.encImageBadge, '');
+          }
+        };
         if (!topic.image || !isSafeImageSrc(topic.image)) {
           els.encImage.onload = null;
           els.encImage.onerror = null;
           els.encImage.alt = topic.title;
           els.encImage.src = fallbackUrl;
-          setText(els.encImageBadge, 'Placeholder Marawa');
+          if (els.encImageBadge) els.encImageBadge.hidden = false;
+          setText(els.encImageBadge, 'Ilustrasi Marawa');
         } else {
-          setText(els.encImageBadge, topic.custom ? 'Gambar Kustom' : 'Aset Azmi');
+          showCustomBadge();
           els.encImage.onload = () => {
-            setText(els.encImageBadge, topic.custom ? 'Gambar Kustom' : 'Aset Azmi');
+            showCustomBadge();
           };
           els.encImage.onerror = () => {
             els.encImage.onload = null;
             els.encImage.onerror = null;
             els.encImage.src = fallbackUrl;
-            setText(els.encImageBadge, 'Placeholder Marawa');
+            if (els.encImageBadge) els.encImageBadge.hidden = false;
+            setText(els.encImageBadge, 'Ilustrasi Marawa');
           };
           els.encImage.alt = topic.title;
           els.encImage.src = topic.image;
@@ -1855,22 +1917,29 @@
         els.btnMute.addEventListener('click', () => {
           if (!audio) return;
           const muted = audio.toggleMute();
-          els.btnMute.textContent = muted ? '🔇' : '🔊';
+          els.btnMute.classList.toggle('is-muted', muted);
+          if (els.muteLabel) {
+            els.muteLabel.textContent = muted ? 'Bisu' : 'Suara';
+          } else {
+            els.btnMute.textContent = muted ? 'Bisu' : 'Suara';
+          }
           els.btnMute.title = muted ? 'Suara Mati — Klik untuk Aktifkan' : 'Suara Aktif — Klik untuk Mute';
           if (!muted) {
             ensureAudioUnlocked();
             playAudioSafe('playQuack');
             if (state.activeScreen === 'race') {
               playAudioSafe('startRaceBgm');
+            } else {
+              syncMenuBgm();
             }
           }
         });
       }
 
       if (audio && typeof audio.setShoutListener === 'function') {
-        audio.setShoutListener((shout, hasRealAudio) => {
+        audio.setShoutListener((shout) => {
           if (!els.crowdShoutPill || state.activeScreen !== 'race' || !shout || !shout.displayText) return;
-          els.crowdShoutPill.textContent = `${hasRealAudio ? '📣' : '💬'} "${shout.displayText}"`;
+          els.crowdShoutPill.textContent = `"${shout.displayText}"`;
           els.crowdShoutPill.hidden = false;
           if (state.shoutHideTimer) clearTimeout(state.shoutHideTimer);
           state.shoutHideTimer = setTimeout(() => {
@@ -1880,11 +1949,58 @@
         });
       }
 
-      // Pastikan Web Audio AudioContext langsung terbuka pada interaksi pertama di halaman
+      // Pastikan Web Audio AudioContext terbuka & musik menu berputar saat interaksi pertama
       if (scope && typeof scope.addEventListener === 'function') {
-        const unlockOnGesture = () => ensureAudioUnlocked();
-        scope.addEventListener('pointerdown', unlockOnGesture, { once: true, passive: true });
-        scope.addEventListener('keydown', unlockOnGesture, { once: true });
+        const unlockOnGesture = () => {
+          ensureAudioUnlocked();
+          const mutedNow = audio && typeof audio.isMuted === 'function' && audio.isMuted();
+          const alreadyPlaying = audio && typeof audio.isMenuBgmPlaying === 'function' && audio.isMenuBgmPlaying();
+          if (!mutedNow && shouldPlayMenuBgm() && !alreadyPlaying) {
+            playAudioSafe('startMenuBgm');
+          }
+        };
+        scope.addEventListener('pointerdown', unlockOnGesture, { passive: true });
+        scope.addEventListener('keydown', unlockOnGesture);
+      }
+
+      if (doc && typeof doc.addEventListener === 'function') {
+        let lastPointerButtonTs = 0;
+        const resolveUiButton = (e) => {
+          const target = e && e.target;
+          const btn =
+            target && typeof target.closest === 'function'
+              ? target.closest('button, [role="button"]')
+              : null;
+          if (!btn || btn.disabled) return null;
+          if (btn.id === 'btn-touch-flap' || btn.id === 'btn-touch-turbo') return null;
+          return btn;
+        };
+
+        // Respons instan saat tombol ditekan (mouse / sentuh) sebelum DOM/modal berubah
+        doc.addEventListener(
+          'pointerdown',
+          (e) => {
+            const btn = resolveUiButton(e);
+            if (!btn || btn.id === 'btn-mute') return;
+            lastPointerButtonTs = Date.now();
+            if (audio && typeof audio.isMuted === 'function' && audio.isMuted()) return;
+            ensureAudioUnlocked();
+            playAudioSafe('playClick');
+          },
+          true
+        );
+
+        // Aktivasi keyboard (Enter/Spasi), tombol #btn-mute (setelah status mute diperbarui), dan fallback klik
+        doc.addEventListener('click', (e) => {
+          const btn = resolveUiButton(e);
+          if (!btn) return;
+          if (btn.id !== 'btn-mute' && e && Number(e.detail) > 0 && Date.now() - lastPointerButtonTs < 650) {
+            return;
+          }
+          if (audio && typeof audio.isMuted === 'function' && audio.isMuted()) return;
+          ensureAudioUnlocked();
+          playAudioSafe('playClick');
+        });
       }
 
       // Home & Topbar navigation
@@ -1904,7 +2020,10 @@
         els.btnExitConfirm.addEventListener('click', confirmExitGame);
       }
       if (els.btnExitReenter) {
-        els.btnExitReenter.addEventListener('click', () => setHomeView('main'));
+        els.btnExitReenter.addEventListener('click', () => {
+          setHomeView('main');
+          syncMenuBgm();
+        });
       }
       if (els.btnHomeHowto) {
         els.btnHomeHowto.addEventListener('click', () => openModal(els.modalHowto));
