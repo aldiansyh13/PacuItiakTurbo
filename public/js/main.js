@@ -481,6 +481,31 @@
       if (els.prepDuckSwatch) {
         els.prepDuckSwatch.style.background = app.primaryColor || '#1f2937';
         els.prepDuckSwatch.style.borderColor = app.accentColor || '#eab308';
+        if (
+          PacuItiak.Renderer &&
+          PacuItiak.Renderer.SPRITE_MANIFEST &&
+          typeof PacuItiak.Renderer.resolvePlayerDuckSpriteKey === 'function'
+        ) {
+          const spriteKey = PacuItiak.Renderer.resolvePlayerDuckSpriteKey({
+            primaryColor: app.primaryColor,
+            turboEffect: turbo.effect,
+            stats,
+          });
+          const spriteSrc = PacuItiak.Renderer.SPRITE_MANIFEST[spriteKey];
+          if (spriteSrc) {
+            els.prepDuckSwatch.innerHTML = '';
+            const imgEl = doc.createElement('img');
+            imgEl.className = 'duck-swatch-img';
+            imgEl.src = spriteSrc;
+            imgEl.alt = profile.duckName || 'Itiak Pacu';
+            imgEl.onerror = () => {
+              els.prepDuckSwatch.textContent = '🦆';
+            };
+            els.prepDuckSwatch.appendChild(imgEl);
+          } else {
+            els.prepDuckSwatch.textContent = '🦆';
+          }
+        }
       }
 
       setText(els.prepDuckName, profile.duckName || 'Si Kumbang Harau');
