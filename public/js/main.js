@@ -493,7 +493,7 @@
     function updateRaceHud(snapshot) {
       if (!snapshot) return;
       const dist = Math.max(0, Math.round(snapshot.distance || 0));
-      const raceDist = Math.max(1, snapshot.raceDistance || 800);
+      const raceDist = Math.max(1, snapshot.raceDistance || 1000);
       const pct = Math.min(100, Math.max(0, (dist / raceDist) * 100));
 
       setText(els.hudRank, `#${snapshot.rank || 1}`);
@@ -518,7 +518,7 @@
       setText(els.hudAltitude, `${Math.round(snapshot.altitude || 0)} m`);
       setText(els.hudSpeed, `${Number(snapshot.speed || 0).toFixed(1)} m/s`);
 
-      const turboReady = snapshot.phase === 'racing' && !snapshot.turboActive && turboCharge >= 100 && !(snapshot.stunTimer > 0);
+      const turboReady = snapshot.phase === 'racing' && !snapshot.turboActive && turboCharge >= 50 && !(snapshot.stunTimer > 0);
       if (els.btnTouchTurbo) {
         els.btnTouchTurbo.classList.toggle('ready', turboReady);
       }
@@ -538,7 +538,7 @@
           } else if (snapshot.turboActive) {
             els.hudPhaseBanner.textContent = `⚡ TURBO ${turboEffect} AKTIF! Melesat menuju garis Marawa!`;
           } else if (turboReady) {
-            els.hudPhaseBanner.textContent = '⚡ TURBO 100% SIAP! Tekan E, tap TURBO, atau teriak "TURBO"!';
+            els.hudPhaseBanner.textContent = '⚡ TURBO SIAP! Tekan E, tap TURBO, atau teriak "TURBO"!';
           } else if (flapsRem <= 1) {
             els.hudPhaseBanner.textContent = '⚠️ Stamina tipis! Kejar Padi Emas atau Updraft!';
           } else {
@@ -683,7 +683,7 @@
       const timeSeconds = Number.isFinite(Number(src.timeSeconds))
         ? Number(src.timeSeconds)
         : Number((timeMs / 1000).toFixed(2));
-      const raceDistance = Math.max(1, Math.round(Number(src.raceDistance) || 800));
+      const raceDistance = Math.max(1, Math.round(Number(src.raceDistance) || 1000));
       const distance = Math.max(0, Math.round(Number(src.distance) || (eliminated ? 0 : raceDistance)));
       const duckName = (typeof src.duckName === 'string' && src.duckName.trim()) || profile.duckName || 'Si Itiak Pacu';
       const playerName =

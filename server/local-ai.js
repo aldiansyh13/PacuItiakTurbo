@@ -21,10 +21,10 @@ function buildLocalRacik({ recipe, duckNameInput, playerName }) {
   const lower = cleanRecipe.toLowerCase();
   const seed = hashSeed(`${lower}|${duckNameInput || ''}`);
 
-  let launchPower = 6 + (seed % 3);
-  let wingAgility = 6 + ((seed >> 3) % 3);
-  let stamina = 6 + ((seed >> 6) % 3);
-  let windResist = 6 + ((seed >> 9) % 3);
+  let launchPower = 5 + (seed % 3);
+  let wingAgility = 5 + ((seed >> 3) % 3);
+  let stamina = 5 + ((seed >> 6) % 3);
+  let windResist = 5 + ((seed >> 9) % 3);
   let turboEffect = pickFrom(['speed', 'shield', 'lift'], seed, 1);
 
   if (/(lado|cabai|cabe|pedas|jahe|kopi|espresso|merica|sambal|roket|turbo|petir|api|randang|rendang)/.test(lower)) {
@@ -45,7 +45,7 @@ function buildLocalRacik({ recipe, duckNameInput, playerName }) {
     }
   }
 
-  const stats = normalizeStats({ launchPower, wingAgility, stamina, windResist });
+  const stats = normalizeStats({ launchPower, wingAgility, stamina, windResist }, undefined, { minTotal: 24, maxTotal: 27 });
 
   const duckPrefixes = [
     'Si Kumbang Harau',
@@ -128,6 +128,7 @@ function buildLocalRacik({ recipe, duckNameInput, playerName }) {
       strategy: 'Melesat agresif di awal lalu menjaga ketinggian stabil melewati layangan.',
       taunt: 'Lai talok malawan itiak juara Payakumbuh, sanak?',
       turboEffect: 'speed',
+      statBias: { launchPower: 7, wingAgility: 7, stamina: 6, windResist: 6 },
     },
     {
       name: 'Si Gagak Ngalau',
@@ -135,6 +136,7 @@ function buildLocalRacik({ recipe, duckNameInput, playerName }) {
       strategy: 'Hemat kepakan di paruh awal lalu meledakkan Turbo menjelang garis finish.',
       taunt: 'Hati-hati jo angin tebing, jan sampai jatuah ka sawah yo!',
       turboEffect: 'lift',
+      statBias: { launchPower: 6, wingAgility: 7, stamina: 7, windResist: 6 },
     },
     {
       name: 'Si Baja Marawa',
@@ -142,18 +144,24 @@ function buildLocalRacik({ recipe, duckNameInput, playerName }) {
       strategy: 'Menerobos jalur rintangan secara nekat dengan perlindungan perisai penuh.',
       taunt: 'Orang-orangan sawah indak ka mampu manahan laju denai!',
       turboEffect: 'shield',
+      statBias: { launchPower: 6, wingAgility: 6, stamina: 6, windResist: 8 },
     },
   ];
 
   const chosenPalette = pickFrom(palettes, seed, 5);
   const chosenWeather = pickFrom(weatherCatalog, seed, 6);
   const chosenRivalBase = pickFrom(rivalCatalog, seed, 7);
-  const rivalStats = normalizeStats({
-    launchPower: clampInt(stats.launchPower + ((seed % 3) - 1), 4, 9, 7),
-    wingAgility: clampInt(stats.wingAgility + (((seed >> 2) % 3) - 1), 4, 9, 7),
-    stamina: clampInt(stats.stamina + (((seed >> 4) % 3) - 1), 4, 9, 6),
-    windResist: clampInt(stats.windResist + (((seed >> 6) % 3) - 1), 4, 9, 6),
-  });
+  const playerTotal = stats.launchPower + stats.wingAgility + stats.stamina + stats.windResist;
+  const rivalStats = normalizeStats(
+    {
+      launchPower: clampInt(chosenRivalBase.statBias.launchPower + ((seed % 3) - 1), 4, 9, 7),
+      wingAgility: clampInt(chosenRivalBase.statBias.wingAgility + (((seed >> 2) % 3) - 1), 4, 9, 7),
+      stamina: clampInt(chosenRivalBase.statBias.stamina + (((seed >> 4) % 3) - 1), 4, 9, 6),
+      windResist: clampInt(chosenRivalBase.statBias.windResist + (((seed >> 6) % 3) - 1), 4, 9, 6),
+    },
+    chosenRivalBase.statBias,
+    { minTotal: playerTotal, maxTotal: playerTotal }
+  );
 
   return {
     duckName: sanitizeText(duckNameInput, 48, pickFrom(duckPrefixes, seed, 0)),

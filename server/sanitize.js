@@ -3,8 +3,8 @@
 const STAT_KEYS = Object.freeze(['launchPower', 'wingAgility', 'stamina', 'windResist']);
 const STAT_MIN = 3;
 const STAT_MAX = 10;
-const STAT_TOTAL_MIN = 22;
-const STAT_TOTAL_MAX = 30;
+const STAT_TOTAL_MIN = 23;
+const STAT_TOTAL_MAX = 27;
 
 const VALID_TURBO_EFFECTS = new Set(['speed', 'shield', 'lift']);
 const VALID_WEATHER_CONDITIONS = new Set(['cerah', 'berangin', 'gerimis', 'kabut']);
@@ -82,11 +82,14 @@ function normalizeWeatherCondition(condition, fallback = 'cerah') {
 
 /**
  * Clamp and balance the 4 core duck physics stats so gameplay stays fair and meaningful.
- * Each stat is bounded to [3, 10], and total stays within [22, 30] with fair round-robin tie-breaking.
+ * Each stat is bounded to [3, 10], and total stays within [minTotal, maxTotal] (default [23, 27])
+ * with fair round-robin tie-breaking.
  */
-function normalizeStats(rawStats, fallbackStats = { launchPower: 6, wingAgility: 6, stamina: 6, windResist: 6 }) {
+function normalizeStats(rawStats, fallbackStats = { launchPower: 6, wingAgility: 6, stamina: 6, windResist: 6 }, options = {}) {
   const src = rawStats && typeof rawStats === 'object' && !Array.isArray(rawStats) ? rawStats : {};
   const fb = fallbackStats && typeof fallbackStats === 'object' ? fallbackStats : {};
+  const minTotal = clampInt(options && options.minTotal, STAT_MIN * 4, STAT_MAX * 4, STAT_TOTAL_MIN);
+  const maxTotal = clampInt(options && options.maxTotal, minTotal, STAT_MAX * 4, STAT_TOTAL_MAX);
   const stats = {
     launchPower: clampInt(src.launchPower, STAT_MIN, STAT_MAX, clampInt(fb.launchPower, STAT_MIN, STAT_MAX, 6)),
     wingAgility: clampInt(src.wingAgility, STAT_MIN, STAT_MAX, clampInt(fb.wingAgility, STAT_MIN, STAT_MAX, 6)),
@@ -98,7 +101,7 @@ function normalizeStats(rawStats, fallbackStats = { launchPower: 6, wingAgility:
   let cursor = 0;
 
   let guard = 0;
-  while (total > STAT_TOTAL_MAX && guard < 40) {
+  while (total > maxTotal && guard < 40) {
     guard += 1;
     let highestKey = null;
     let highestVal = STAT_MIN;
@@ -116,7 +119,7 @@ function normalizeStats(rawStats, fallbackStats = { launchPower: 6, wingAgility:
   }
 
   guard = 0;
-  while (total < STAT_TOTAL_MIN && guard < 40) {
+  while (total < minTotal && guard < 40) {
     guard += 1;
     let lowestKey = null;
     let lowestVal = STAT_MAX;

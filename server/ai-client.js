@@ -252,6 +252,7 @@ async function callStructuredAI(config, params) {
 function normalizeRacikResponse(raw, fallbackData) {
   const src = raw && typeof raw === 'object' ? raw : {};
   const stats = normalizeStats(src.stats, fallbackData.stats);
+  const playerTotal = stats.launchPower + stats.wingAgility + stats.stamina + stats.windResist;
   const rawApp = src.appearance && typeof src.appearance === 'object' ? src.appearance : {};
   const rawTurbo = src.turboSkill && typeof src.turboSkill === 'object' ? src.turboSkill : {};
   const rawWeather = src.weather && typeof src.weather === 'object' ? src.weather : {};
@@ -287,7 +288,10 @@ function normalizeRacikResponse(raw, fallbackData) {
       title: sanitizeText(rawRival.title, 64, fallbackData.rival.title),
       strategy: sanitizeText(rawRival.strategy, 160, fallbackData.rival.strategy),
       taunt: sanitizeText(rawRival.taunt, 160, fallbackData.rival.taunt),
-      stats: normalizeStats(rawRival.stats, fallbackData.rival.stats),
+      stats: normalizeStats(rawRival.stats, fallbackData.rival.stats, {
+        minTotal: Math.max(23, playerTotal - 1),
+        maxTotal: Math.min(27, playerTotal + 1),
+      }),
       turboEffect: rivalTurbo,
     },
   };

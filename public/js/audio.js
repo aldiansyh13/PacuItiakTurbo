@@ -196,6 +196,7 @@
 
     /** Pajoki throw whoosh + quality chime. */
     playThrow(quality = 'good') {
+      const tier = quality === true ? 'perfect' : quality === false ? 'good' : quality;
       this._playNoise({ duration: 0.18, gain: 0.18, filterType: 'bandpass', filterFreq: 680, q: 1.2 });
       const chordMap = {
         perfect: [523.25, 659.25, 783.99, 1046.5],
@@ -203,16 +204,33 @@
         good: [440.0, 587.33],
         weak: [329.63, 293.66],
       };
-      const notes = chordMap[quality] || chordMap.good;
+      const notes = chordMap[tier] || chordMap.good;
       notes.forEach((freq, idx) => {
         this._playTone({
-          type: quality === 'weak' ? 'triangle' : 'sine',
+          type: tier === 'weak' ? 'triangle' : 'sine',
           freqStart: freq,
           duration: 0.15,
           delay: idx * 0.055,
           gain: 0.15,
         });
       });
+    }
+
+    /** Skill alias for throw release SFX. */
+    playLaunch(perfect = false) {
+      this.playThrow(perfect ? 'perfect' : 'good');
+    }
+
+    /** Playful Minang duck double-quack SFX. */
+    playQuack() {
+      this._playTone({ type: 'sawtooth', freqStart: 520, freqEnd: 340, duration: 0.075, gain: 0.12 });
+      this._playTone({ type: 'sawtooth', freqStart: 490, freqEnd: 310, duration: 0.085, delay: 0.095, gain: 0.11 });
+    }
+
+    /** Low double-beep warning when stamina < flapCost. */
+    playEmptyStamina() {
+      this._playTone({ type: 'triangle', freqStart: 220, freqEnd: 170, duration: 0.09, gain: 0.13 });
+      this._playTone({ type: 'triangle', freqStart: 190, freqEnd: 145, duration: 0.1, delay: 0.1, gain: 0.12 });
     }
 
     /** Talempong cue when race clock begins. */
@@ -228,7 +246,7 @@
       });
     }
 
-    /** Wing flap burst + light duck quack harmonic. */
+    /** Wing flap burst + light duck harmonic. */
     playFlap(flapsRemaining = 1, maxFlaps = 8) {
       const safeMax = Math.max(1, Number(maxFlaps) || 8);
       const ratio = clampNumber(flapsRemaining / safeMax, 0, 1, 0.5);
@@ -242,16 +260,40 @@
       });
     }
 
-    /** Pickup SFX for Golden Rice ('padi') or Thermal Updraft ('updraft'). */
-    playPickup(type = 'padi') {
-      if (type === 'updraft') {
-        this._playNoise({ duration: 0.22, gain: 0.13, filterType: 'bandpass', filterFreq: 1100, q: 2.2 });
-        this._playTone({ type: 'sine', freqStart: 440, freqEnd: 880, duration: 0.22, gain: 0.15 });
-        return;
-      }
+    /** Fiery red chili turbo-pickup ping. */
+    playChili() {
+      this._playTone({ type: 'triangle', freqStart: 587.33, freqEnd: 987.77, duration: 0.14, gain: 0.16 });
+      this._playTone({ type: 'sine', freqStart: 880.0, duration: 0.12, delay: 0.05, gain: 0.13 });
+    }
+
+    /** Golden Padi Emas stamina recovery chime. */
+    playPadi() {
       [659.25, 783.99, 1046.5].forEach((freq, idx) => {
         this._playTone({ type: 'sine', freqStart: freq, duration: 0.11, delay: idx * 0.045, gain: 0.15 });
       });
+    }
+
+    /** Upward thermal updraft whoosh + lift sweep. */
+    playUpdraft() {
+      this._playNoise({ duration: 0.22, gain: 0.13, filterType: 'bandpass', filterFreq: 1100, q: 2.2 });
+      this._playTone({ type: 'sine', freqStart: 440, freqEnd: 880, duration: 0.22, gain: 0.15 });
+    }
+
+    /** Pickup SFX router ('padi' | 'updraft' | 'chili'). */
+    playPickup(type = 'padi') {
+      if (type === 'updraft') {
+        this.playUpdraft();
+      } else if (type === 'chili') {
+        this.playChili();
+      } else {
+        this.playPadi();
+      }
+    }
+
+    /** Bright zip-chime for near-miss bonus or shield knock-out. */
+    playNearMiss() {
+      this._playTone({ type: 'sine', freqStart: 783.99, freqEnd: 1174.66, duration: 0.13, gain: 0.14 });
+      this._playTone({ type: 'triangle', freqStart: 1046.5, duration: 0.11, delay: 0.04, gain: 0.12 });
     }
 
     /** Distinct turbo activation signature per effect ('speed' | 'shield' | 'lift'). */
@@ -278,6 +320,11 @@
       this._playTone({ type: 'sine', freqStart: 420, freqEnd: 290, duration: 0.16, delay: 0.08, gain: 0.12 });
     }
 
+    /** Skill alias for obstacle bonk SFX. */
+    playBonk() {
+      this.playHit();
+    }
+
     /** Crisp metallic talempong deflection when shield Turbo blocks an obstacle. */
     playShieldBlock() {
       this._playNoise({ duration: 0.08, gain: 0.12, filterType: 'highpass', filterFreq: 1600, q: 2.0 });
@@ -294,11 +341,11 @@
     }
 
     /** Celebratory talempong fanfare on crossing the Marawa finish gate. */
-    playFinish(rank = 1) {
-      const melody =
-        rank === 1
-          ? [523.25, 659.25, 783.99, 1046.5, 880.0, 1046.5]
-          : [523.25, 587.33, 659.25, 783.99];
+    playFinish(wonOrRank = 1) {
+      const isWinner = typeof wonOrRank === 'boolean' ? wonOrRank : Number(wonOrRank) === 1;
+      const melody = isWinner
+        ? [523.25, 659.25, 783.99, 1046.5, 880.0, 1046.5]
+        : [523.25, 587.33, 659.25, 783.99];
       melody.forEach((freq, idx) => {
         this._playTone({
           type: idx === melody.length - 1 ? 'triangle' : 'sine',
@@ -367,13 +414,65 @@
     }
   }
 
-  function createAudioEngine(options = {}) {
-    return new AudioEngine(options);
+  let defaultEngine = null;
+
+  function getDefaultAudio() {
+    if (!defaultEngine || defaultEngine._destroyed) {
+      defaultEngine = new AudioEngine();
+    }
+    return defaultEngine;
   }
 
-  return {
+  function createAudioEngine(options = {}) {
+    const hasCustomOptions = options && typeof options === 'object' && Object.keys(options).length > 0;
+    if (!hasCustomOptions) {
+      return getDefaultAudio();
+    }
+    const instance = new AudioEngine(options);
+    if (!defaultEngine || defaultEngine._destroyed) {
+      defaultEngine = instance;
+    }
+    return instance;
+  }
+
+  const staticApi = {
     AudioEngine,
     createAudioEngine,
+    getDefaultAudio,
     TALEMPONG_NOTES,
   };
+
+  [
+    'init',
+    'unlock',
+    'setMuted',
+    'toggleMute',
+    'isMuted',
+    'setVolume',
+    'playLaunchTick',
+    'playThrow',
+    'playLaunch',
+    'playQuack',
+    'playEmptyStamina',
+    'playRaceStart',
+    'playFlap',
+    'playChili',
+    'playPadi',
+    'playUpdraft',
+    'playPickup',
+    'playNearMiss',
+    'playTurbo',
+    'playHit',
+    'playBonk',
+    'playShieldBlock',
+    'playEliminated',
+    'playFinish',
+    'startBGM',
+    'stopBGM',
+    'destroy',
+  ].forEach((methodName) => {
+    staticApi[methodName] = (...args) => getDefaultAudio()[methodName](...args);
+  });
+
+  return staticApi;
 });

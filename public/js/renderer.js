@@ -23,9 +23,11 @@
   const VIEWPORT = Object.freeze({
     width: 1280,
     height: 720,
-    groundY: 545,
-    ceilingY: 125,
-    pixelsPerMeter: 12,
+    groundY: 635,
+    ceilingY: 68,
+    metersToPx: 14,
+    pixelsPerMeter: 14,
+    playerScreenX: 250,
   });
 
   const MARAWA_COLORS = Object.freeze({
@@ -186,7 +188,6 @@
     ctx.closePath();
     ctx.fill();
 
-    // Angled fold ridge & gold songket accent stripe
     ctx.strokeStyle = trimColor;
     ctx.lineWidth = 1.7;
     ctx.beginPath();
@@ -225,7 +226,46 @@
   }
 
   /**
-   * 1280x720 Canvas 2D renderer for Pacu Itiak Turbo (Payakumbuh & Lembah Harau).
+   * Exact thrower hand kinematics from pacu-itiak-physics specification.
+   */
+  function getThrowerHandPos(baseX, baseY, scale = 1, swing = -0.45) {
+    const bx = num(baseX, 205);
+    const by = num(baseY, 580);
+    const sc = Math.max(0.4, num(scale, 1));
+    const s = clamp(swing, -1, 1, -0.45);
+    const shoulderX = bx + (4 + s * 6) * sc;
+    const shoulderY = by - 76 * sc;
+    const armAngle = s <= 0 ? 2.35 + (s + 1) * (0.25 - 2.35) : 0.25 + s * (-0.78 - 0.25);
+    const armLen = 48 * sc;
+    return {
+      x: shoulderX + Math.cos(armAngle) * armLen,
+      y: shoulderY + Math.sin(armAngle) * armLen,
+      shoulderX,
+      shoulderY,
+      armAngle,
+    };
+  }
+
+  function resolveWeatherCondition(state) {
+    const duckBuild = state.duckBuild && typeof state.duckBuild === 'object' ? state.duckBuild : {};
+    const weatherObj = state.weather && typeof state.weather === 'object' ? state.weather : {};
+    const rawCond = String(weatherObj.condition || duckBuild.weatherCondition || '').trim().toLowerCase();
+    if (WEATHER_PALETTES[rawCond]) return rawCond;
+
+    const name = String(duckBuild.weatherName || weatherObj.label || '').toLowerCase();
+    if (name.includes('angin') || name.includes('badai')) return 'berangin';
+    if (name.includes('gerimis') || name.includes('hujan')) return 'gerimis';
+    if (name.includes('kabut') || name.includes('embun')) return 'kabut';
+
+    const wind = num(state.currentWind, num(duckBuild.weatherWind, 0.25));
+    if (wind <= -0.3) return 'berangin';
+    return 'cerah';
+  }
+
+  /**
+   * 1280x720 Canvas 2D renderer aligned with pacu-itiak-physics coordinates:
+   * - Y-down pixel coordinates: CEILING_Y = 68, GROUND_Y = 635
+   * - X projection: sx = 250 + (m - player.distM) * 14
    */
   class RaceRenderer {
     constructor(canvasOrCtx, options = {}) {
@@ -246,7 +286,9 @@
         height: num(options.height, VIEWPORT.height),
         groundY: num(options.groundY, VIEWPORT.groundY),
         ceilingY: num(options.ceilingY, VIEWPORT.ceilingY),
-        pixelsPerMeter: num(options.pixelsPerMeter, VIEWPORT.pixelsPerMeter),
+        metersToPx: num(options.metersToPx, num(options.pixelsPerMeter, VIEWPORT.metersToPx)),
+        pixelsPerMeter: num(options.pixelsPerMeter, num(options.metersToPx, VIEWPORT.pixelsPerMeter)),
+        playerScreenX: num(options.playerScreenX, VIEWPORT.playerScreenX),
       };
     }
 
@@ -261,13 +303,8 @@
     }
 
     /** Convert world meter coordinate to screen X pixel. */
-    worldToScreenX(worldMeters, cameraX) {
-      return 220 + (num(worldMeters) - num(cameraX)) * this.viewport.pixelsPerMeter;
-    }
-
-    /** Convert altitude above ground (px) to screen Y pixel. */
-    altitudeToScreenY(altitudePx) {
-      return this.viewport.groundY - clamp(altitudePx, 0, this.viewport.groundY - 40, 0);
+    worldToScreenX(worldMeters, playerDistM = 0) {
+      return this.viewport.playerScreenX + (num(worldMeters) - num(playerDistM)) * this.viewport.metersToPx;
     }
 
     /** Render a full frame of the race state safely across all 5 phases. */
@@ -277,42 +314,50 @@
 
       const safeState = state && typeof state === 'object' ? state : {};
       const phase = typeof safeState.phase === 'string' ? safeState.phase : 'launching';
-      const animTime = num(safeState.animTime, 0);
-      const cameraX = num(safeState.cameraX, 0);
-      const raceDistance = Math.max(100, num(safeState.raceDistance, 800));
-      const weather = safeState.weather && typeof safeState.weather === 'object' ? safeState.weather : { condition: 'cerah' };
-      const shakeTimer = num(safeState.screenShakeTimer, 0);
-      const shakeIntensity = clamp(safeState.screenShakeIntensity, 0, 18, 0);
+      const animTime = num(safeState.time, num(safeState.animTime, 0));
+      const metersToPx = Math.max(1, num(safeState.metersToPx, this.viewport.metersToPx));
+      const player = safeState.player && typeof safeState.player === 'object' ? safeState.player : {};
+      const playerDistM = num(player.distM, 0);
+      const cameraX = Number.isFinite(Number(safeState.cameraX)) ? Number(safeState.cameraX) : playerDistM * metersToPx;
+      const finishWorldX = Math.max(100, num(safeState.finishWorldX, num(safeState.raceDistance, 1000)));
+      const cond = resolveWeatherCondition(safeState);
+      const shakeTime = num(safeState.shakeTime, num(safeState.screenShakeTimer, 0));
 
-      const stageX = this.worldToScreenX(0, cameraX);
       ctx.save();
-      if (shakeTimer > 0 && shakeIntensity > 0) {
-        const shakeX = Math.sin(animTime * 68) * shakeIntensity * clamp(shakeTimer * 3, 0, 1, 1);
-        const shakeY = Math.cos(animTime * 82) * shakeIntensity * 0.7 * clamp(shakeTimer * 3, 0, 1, 1);
+      if (shakeTime > 0) {
+        const mag = Math.min(12, shakeTime * 22);
+        const shakeX = Math.sin(animTime * 68) * mag;
+        const shakeY = Math.cos(animTime * 82) * mag * 0.7;
         ctx.translate(shakeX, shakeY);
       }
-      this._drawSkyAndSun(ctx, weather, animTime);
-      this._drawHarauCliffs(ctx, cameraX, animTime, weather);
+
+      this._drawSkyAndSun(ctx, cond, animTime);
+      this._drawHarauCliffs(ctx, cameraX, animTime, cond);
       this._drawRumahGadang(ctx, cameraX);
-      this._drawSawahAndSpectators(ctx, cameraX, animTime, phase, stageX);
-      this._drawStartStageAndPajoki(ctx, safeState, cameraX);
-      this._drawFinishGate(ctx, raceDistance, cameraX, animTime);
-      this._drawPickups(ctx, safeState.pickups, cameraX, animTime);
-      this._drawObstacles(ctx, safeState.obstacles, cameraX, animTime);
-      this._drawRacers(ctx, safeState, cameraX, animTime);
-      this._drawParticles(ctx, safeState.particles, cameraX);
-      this._drawFeedbackPopups(ctx, safeState.feedbackPopups, cameraX);
-      this._drawWeatherOverlay(ctx, weather, animTime);
-      this._drawPhaseHUD(ctx, { ...safeState, phase, animTime, raceDistance });
+      this._drawSawahAndSpectators(ctx, cameraX, animTime, phase, metersToPx);
+      this._drawStartStageAndThrowers(ctx, safeState, cameraX, animTime);
+      this._drawFinishGate(ctx, finishWorldX, playerDistM, metersToPx, animTime);
+      this._drawEntities(ctx, safeState.entities, playerDistM, metersToPx, animTime);
+      this._drawDucks(ctx, safeState, playerDistM, metersToPx, cameraX, animTime);
+      this._drawParticles(ctx, safeState.particles);
+      this._drawPopups(ctx, safeState.popups);
+      this._drawWeatherOverlay(ctx, cond, animTime, num(safeState.currentWind, 0));
+      this._drawPhaseHUD(ctx, {
+        ...safeState,
+        phase,
+        animTime,
+        playerDistM,
+        finishWorldX,
+      });
+
       ctx.restore();
       return true;
     }
 
-    _drawSkyAndSun(ctx, weather, animTime) {
+    _drawSkyAndSun(ctx, cond, animTime) {
       const w = this.viewport.width;
       const h = this.viewport.height;
-      const cond = WEATHER_PALETTES[weather.condition] ? weather.condition : 'cerah';
-      const pal = WEATHER_PALETTES[cond];
+      const pal = WEATHER_PALETTES[cond] || WEATHER_PALETTES.cerah;
 
       const grad = ctx.createLinearGradient(0, 0, 0, this.viewport.groundY);
       grad.addColorStop(0, pal.skyTop);
@@ -323,16 +368,16 @@
 
       // Sun / misty disc
       const sunX = 1040;
-      const sunY = 105;
+      const sunY = 108;
       ctx.save();
       ctx.globalAlpha = cond === 'gerimis' ? 0.32 : cond === 'kabut' ? 0.48 : 0.92;
       ctx.fillStyle = pal.sunColor;
       ctx.beginPath();
-      ctx.arc(sunX, sunY, 46, 0, Math.PI * 2);
+      ctx.arc(sunX, sunY, 44, 0, Math.PI * 2);
       ctx.fill();
       ctx.globalAlpha = 0.2;
       ctx.beginPath();
-      ctx.arc(sunX, sunY, 68 + Math.sin(animTime * 2) * 3, 0, Math.PI * 2);
+      ctx.arc(sunX, sunY, 66 + Math.sin(animTime * 2) * 3, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
 
@@ -341,42 +386,41 @@
       ctx.fillStyle = cond === 'gerimis' ? 'rgba(203,213,225,0.45)' : 'rgba(255,255,255,0.68)';
       for (let i = 0; i < 6; i += 1) {
         const cx = ((i * 270 - animTime * (12 + i * 2)) % (w + 220) + (w + 220)) % (w + 220) - 110;
-        const cy = 65 + (i % 3) * 42;
+        const cy = 62 + (i % 3) * 38;
         ctx.beginPath();
-        ctx.arc(cx, cy, 26, 0, Math.PI * 2);
-        ctx.arc(cx + 26, cy - 8, 32, 0, Math.PI * 2);
-        ctx.arc(cx + 56, cy + 2, 24, 0, Math.PI * 2);
+        ctx.arc(cx, cy, 24, 0, Math.PI * 2);
+        ctx.arc(cx + 24, cy - 8, 30, 0, Math.PI * 2);
+        ctx.arc(cx + 52, cy + 2, 22, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
     }
 
-    _drawHarauCliffs(ctx, cameraX, animTime, weather) {
+    _drawHarauCliffs(ctx, cameraX, animTime, cond) {
       const w = this.viewport.width;
-      const baseHorizonY = this.viewport.groundY - 45;
-      const cond = WEATHER_PALETTES[weather.condition] ? weather.condition : 'cerah';
-      const pal = WEATHER_PALETTES[cond];
+      const baseHorizonY = 505;
+      const pal = WEATHER_PALETTES[cond] || WEATHER_PALETTES.cerah;
 
       // Layer 1: Distant Bukit Barisan misty ridge (parallax 0.06)
       const mistStep = 420;
-      const mistOffset = -((cameraX * this.viewport.pixelsPerMeter * 0.06) % mistStep + mistStep) % mistStep;
+      const mistOffset = -((cameraX * 0.06) % mistStep + mistStep) % mistStep;
       ctx.save();
       ctx.fillStyle = 'rgba(15, 23, 42, 0.22)';
       for (let x = mistOffset - mistStep; x < w + mistStep; x += mistStep) {
         ctx.beginPath();
         ctx.moveTo(x, baseHorizonY);
-        ctx.quadraticCurveTo(x + 110, baseHorizonY - 290, x + 215, baseHorizonY - 240);
-        ctx.quadraticCurveTo(x + 320, baseHorizonY - 305, x + 425, baseHorizonY);
+        ctx.quadraticCurveTo(x + 110, baseHorizonY - 265, x + 215, baseHorizonY - 220);
+        ctx.quadraticCurveTo(x + 320, baseHorizonY - 280, x + 425, baseHorizonY);
         ctx.closePath();
         ctx.fill();
       }
 
-      // Layer 2: Iconic Lembah Harau steep granite cliff blocks & Sarasah waterfalls (parallax 0.14)
+      // Layer 2: Lembah Harau steep granite cliff blocks & Sarasah waterfalls (parallax 0.14)
       const backStep = 360;
-      const backOffset = -((cameraX * this.viewport.pixelsPerMeter * 0.14) % backStep + backStep) % backStep;
+      const backOffset = -((cameraX * 0.14) % backStep + backStep) % backStep;
       for (let x = backOffset - backStep; x < w + backStep; x += backStep) {
         const idx = Math.round((x - backOffset) / backStep);
-        const cliffH = 225 + (Math.abs(idx) % 2) * 48;
+        const cliffH = 215 + (Math.abs(idx) % 2) * 46;
         const topY = baseHorizonY - cliffH;
 
         ctx.fillStyle = pal.cliffBack;
@@ -389,7 +433,7 @@
         ctx.closePath();
         ctx.fill();
 
-        // Vertical granite striations & shadow crevices
+        // Granite striations & rock crevices
         ctx.fillStyle = 'rgba(255, 255, 255, 0.09)';
         ctx.fillRect(x + 48, topY + 16, 18, cliffH - 16);
         ctx.fillRect(x + 215, topY + 14, 24, cliffH - 14);
@@ -397,7 +441,7 @@
         ctx.fillRect(x + 106, topY + 6, 12, cliffH - 6);
         ctx.fillRect(x + 266, topY + 20, 14, cliffH - 20);
 
-        // Tropical forest crown atop cliff plateau
+        // Forest canopy atop cliff plateau
         ctx.fillStyle = '#14532d';
         for (let c = 0; c < 6; c += 1) {
           ctx.beginPath();
@@ -411,7 +455,7 @@
           ctx.fill();
         }
 
-        // Animated multi-stream Sarasah Harau waterfall + base mist
+        // Animated Sarasah waterfall & mist
         const fallX = x + 164;
         const shimmer = Math.sin(animTime * 6 + x * 0.02) * 2;
         ctx.fillStyle = 'rgba(186, 230, 253, 0.55)';
@@ -428,15 +472,15 @@
         ctx.fill();
       }
 
-      // Layer 3: Nearer lush valley hills (parallax 0.26)
+      // Layer 3: Lush valley foothills (parallax 0.26)
       const frontStep = 280;
-      const frontOffset = -((cameraX * this.viewport.pixelsPerMeter * 0.26) % frontStep + frontStep) % frontStep;
+      const frontOffset = -((cameraX * 0.26) % frontStep + frontStep) % frontStep;
       ctx.fillStyle = pal.cliffFront;
       for (let x = frontOffset - frontStep; x < w + frontStep; x += frontStep) {
         ctx.beginPath();
         ctx.moveTo(x, baseHorizonY + 12);
-        ctx.quadraticCurveTo(x + 70, baseHorizonY - 96, x + 155, baseHorizonY - 62);
-        ctx.quadraticCurveTo(x + 225, baseHorizonY - 106, x + 285, baseHorizonY + 12);
+        ctx.quadraticCurveTo(x + 70, baseHorizonY - 90, x + 155, baseHorizonY - 58);
+        ctx.quadraticCurveTo(x + 225, baseHorizonY - 100, x + 285, baseHorizonY + 12);
         ctx.closePath();
         ctx.fill();
       }
@@ -445,15 +489,15 @@
 
     _drawRumahGadang(ctx, cameraX) {
       const w = this.viewport.width;
-      const baseY = this.viewport.groundY - 38;
+      const baseY = 505;
       const spacing = 560;
-      const offset = -((cameraX * this.viewport.pixelsPerMeter * 0.42) % spacing + spacing) % spacing;
+      const offset = -((cameraX * 0.42) % spacing + spacing) % spacing;
 
       ctx.save();
       for (let x = offset - spacing; x < w + spacing; x += spacing) {
         const rx = x + 180;
 
-        // Elevated wooden stilts (tiang) & entry steps (janjang)
+        // Wooden stilts & entry steps
         ctx.fillStyle = '#292524';
         for (const px of [-40, -14, 14, 40]) {
           ctx.fillRect(rx + px - 3, baseY - 8, 6, 14);
@@ -462,7 +506,7 @@
         ctx.fillRect(rx - 7, baseY - 6, 14, 4);
         ctx.fillRect(rx - 9, baseY - 1, 18, 4);
 
-        // Outward-leaning mahogany walls
+        // Outward-flared timber walls + Pucuak Rabuang frieze
         ctx.fillStyle = '#451a03';
         ctx.beginPath();
         ctx.moveTo(rx - 52, baseY - 40);
@@ -472,7 +516,6 @@
         ctx.closePath();
         ctx.fill();
 
-        // Golden Pucuak Rabuang frieze across facade
         ctx.fillStyle = '#991b1b';
         ctx.fillRect(rx - 49, baseY - 40, 98, 8);
         drawPucuakRabuangTrim(ctx, rx - 48, baseY - 39, 96, 6, '#eab308');
@@ -489,7 +532,6 @@
         ctx.closePath();
         ctx.fill();
 
-        // Silver-gold gonjong finials
         ctx.fillStyle = '#fde047';
         for (const [tx, ty] of [
           [rx - 72, baseY - 68],
@@ -502,7 +544,6 @@
           ctx.fill();
         }
 
-        // Warm glowing lattice windows
         for (const wx of [-28, -5, 18]) {
           ctx.fillStyle = '#fde047';
           ctx.fillRect(rx + wx, baseY - 27, 10, 14);
@@ -510,7 +551,7 @@
           ctx.fillRect(rx + wx + 4, baseY - 27, 2, 14);
         }
 
-        // Companion traditional Rangkiang rice granary beside the Rumah Gadang
+        // Companion Rangkiang rice granary
         const gx = rx + 78;
         ctx.fillStyle = '#292524';
         ctx.fillRect(gx - 12, baseY - 8, 4, 12);
@@ -529,70 +570,69 @@
       ctx.restore();
     }
 
-    _drawSawahAndSpectators(ctx, cameraX, animTime, phase = 'launching', stageX = -9999) {
+    _drawSawahAndSpectators(ctx, cameraX, animTime, phase, metersToPx) {
       const w = this.viewport.width;
       const h = this.viewport.height;
-      const gY = this.viewport.groundY;
+      const gY = this.viewport.groundY; // 635
+      const embY = 518; // Pematang sawah embankment walkway behind start stage
 
-      // Upper sawah terrace behind embankment
+      // Upper sawah terrace between horizon (505) and embankment (518)
       ctx.fillStyle = '#4d7c0f';
-      ctx.fillRect(0, gY - 40, w, 40);
+      ctx.fillRect(0, 492, w, 30);
       ctx.fillStyle = '#65a30d';
-      ctx.fillRect(0, gY - 24, w, 12);
+      ctx.fillRect(0, 504, w, 14);
 
-      // Rice stalks swaying in upper terrace
+      // Swaying rice stalks
       const stalkSpacing = 36;
-      const stalkOffset = -((cameraX * this.viewport.pixelsPerMeter * 0.72) % stalkSpacing + stalkSpacing) % stalkSpacing;
+      const stalkOffset = -((cameraX * 0.72) % stalkSpacing + stalkSpacing) % stalkSpacing;
       ctx.strokeStyle = '#a3e635';
       ctx.lineWidth = 2;
       for (let x = stalkOffset; x < w + stalkSpacing; x += stalkSpacing) {
         const sway = Math.sin(animTime * 4 + x * 0.05) * 4;
         ctx.beginPath();
-        ctx.moveTo(x, gY - 6);
-        ctx.lineTo(x + sway, gY - 26);
+        ctx.moveTo(x, embY - 2);
+        ctx.lineTo(x + sway, embY - 20);
         ctx.stroke();
       }
 
-      // Pematang sawah embankment (spectator walkway)
+      // Pematang sawah embankment
       ctx.fillStyle = '#78350f';
-      ctx.fillRect(0, gY - 12, w, 16);
+      ctx.fillRect(0, embY, w, 16);
       ctx.fillStyle = '#65a30d';
-      ctx.fillRect(0, gY - 15, w, 5);
+      ctx.fillRect(0, embY - 3, w, 5);
 
-      // Animated Minangkabau spectators along the pematang sawah
+      // Animated spectators along the pematang sawah (skip start stage zone so 4 pajoki stay clear)
       const specSpacing = 82;
-      const worldParallax = cameraX * this.viewport.pixelsPerMeter * 0.85;
+      const worldParallax = cameraX * 0.85;
       const firstIndex = Math.floor((worldParallax - 120) / specSpacing);
       const lastIndex = Math.ceil((worldParallax + w + 120) / specSpacing);
       const energy = phase === 'finished' ? 1.45 : phase === 'racing' || phase === 'throwing' ? 1.2 : 0.95;
+      const stageClearMin = 75 - cameraX;
+      const stageClearMax = 305 - cameraX;
 
       for (let idx = firstIndex; idx <= lastIndex; idx += 1) {
         const screenX = idx * specSpacing - worldParallax;
-        // Clear the start platform area so spectators never overlap the 4 pajoki
-        if (screenX > stageX - 175 && screenX < stageX + 55) continue;
+        if (screenX > stageClearMin && screenX < stageClearMax) continue;
 
         const tpl = SPECTATOR_TEMPLATES[((idx % SPECTATOR_TEMPLATES.length) + SPECTATOR_TEMPLATES.length) % SPECTATOR_TEMPLATES.length];
         const bob = Math.abs(Math.sin(animTime * 6.4 * energy + tpl.phaseOffset + idx * 0.7)) * tpl.jumpAmp * energy;
         const cheerArm = Math.sin(animTime * 8.5 * energy + tpl.phaseOffset + idx) * 10;
-        const baseY = gY - 14 - bob;
+        const baseY = embY - 2 - bob;
 
         ctx.save();
         ctx.translate(screenX, baseY);
         ctx.scale(tpl.scale, tpl.scale);
 
-        // Legs
         ctx.fillStyle = '#1f2937';
         ctx.fillRect(-6, -6, 5, 8);
         ctx.fillRect(1, -6, 5, 8);
 
-        // Torso (Taluak Balango / Baju Kurung) + Gold songket waist band
         ctx.fillStyle = tpl.shirt;
         roundedRectPath(ctx, -8, -28, 16, 22, 4);
         ctx.fill();
         ctx.fillStyle = tpl.accent;
         ctx.fillRect(-8, -13, 16, 4);
 
-        // Selendang sash for Uni / Tikuluak archetypes
         if (tpl.role === 'tikuluak' || tpl.role === 'uni-selendang') {
           ctx.strokeStyle = tpl.accent;
           ctx.lineWidth = 3;
@@ -602,7 +642,6 @@
           ctx.stroke();
         }
 
-        // Gandang drum percussionist animation
         if (tpl.role === 'gandang') {
           ctx.fillStyle = '#78350f';
           roundedRectPath(ctx, -10, -18, 20, 10, 3);
@@ -612,7 +651,6 @@
           ctx.fillRect(7, -18, 3, 10);
         }
 
-        // Cheering arms
         ctx.strokeStyle = tpl.skin;
         ctx.lineWidth = 3;
         ctx.beginPath();
@@ -622,20 +660,17 @@
         ctx.lineTo(14, -36 - cheerArm * 0.55);
         ctx.stroke();
 
-        // Head
         ctx.fillStyle = tpl.skin;
         ctx.beginPath();
         ctx.arc(0, -35, 6.5, 0, Math.PI * 2);
         ctx.fill();
 
-        // Minangkabau headwear (Tikuluak for Bundo/Uni, Deta/Saluak for men & youth)
         if (tpl.role === 'tikuluak' || tpl.role === 'uni-selendang') {
           drawTikuluak(ctx, 0, -39, 0.85, tpl.hat, tpl.accent);
         } else {
           drawMinangDeta(ctx, 0, -40, 0.72, tpl.hat, tpl.accent);
         }
 
-        // Waving vertical 3-color Marawa flag
         if (tpl.hasFlag) {
           ctx.strokeStyle = '#fef3c7';
           ctx.lineWidth = 2;
@@ -649,610 +684,620 @@
         ctx.restore();
       }
 
-      // Main foreground sawah water & mud field below groundY
-      const fieldGrad = ctx.createLinearGradient(0, gY + 4, 0, h);
-      fieldGrad.addColorStop(0, '#3f6212');
-      fieldGrad.addColorStop(0.28, '#365314');
+      // Main sawah wetland & mud bed from embankment down to bottom (GROUND_Y = 635)
+      const fieldGrad = ctx.createLinearGradient(0, embY + 14, 0, h);
+      fieldGrad.addColorStop(0, '#4d7c0f');
+      fieldGrad.addColorStop(0.58, '#365314');
+      fieldGrad.addColorStop(0.76, '#292524');
       fieldGrad.addColorStop(1, '#1c1917');
       ctx.fillStyle = fieldGrad;
-      ctx.fillRect(0, gY + 4, w, h - (gY + 4));
+      ctx.fillRect(0, embY + 14, w, h - (embY + 14));
 
-      // Shimmering water ripples & rice rows in foreground
-      const rowStep = 110;
-      const rowOffset = -((cameraX * this.viewport.pixelsPerMeter) % rowStep + rowStep) % rowStep;
+      // Shimmering water line along GROUND_Y = 635
+      ctx.fillStyle = 'rgba(186, 230, 253, 0.22)';
+      ctx.fillRect(0, gY - 4, w, 5);
+
+      const rowStep = 120;
+      const rowOffset = -((cameraX) % rowStep + rowStep) % rowStep;
       ctx.fillStyle = 'rgba(186, 230, 253, 0.14)';
       for (let x = rowOffset; x < w + rowStep; x += rowStep) {
-        ctx.fillRect(x, gY + 34, 54, 4);
-        ctx.fillRect(x + 28, gY + 78, 66, 4);
-        ctx.fillRect(x + 10, gY + 122, 48, 5);
+        ctx.fillRect(x, 560, 56, 4);
+        ctx.fillRect(x + 34, 602, 68, 4);
+        ctx.fillRect(x + 12, gY + 26, 52, 5);
       }
 
-      // Distance meter markers every 100m on the embankment
+      // Distance meter markers every 100m up to 1000m
       ctx.font = 'bold 12px sans-serif';
       ctx.textAlign = 'center';
-      for (let m = 0; m <= 900; m += 100) {
-        const mx = this.worldToScreenX(m, cameraX);
+      for (let m = 0; m <= 1000; m += 100) {
+        const mx = VIEWPORT.playerScreenX + m * metersToPx - cameraX;
         if (mx < -60 || mx > w + 60) continue;
         ctx.fillStyle = '#fef3c7';
-        ctx.fillRect(mx - 1, gY - 12, 2, 16);
+        ctx.fillRect(mx - 1, gY - 14, 2, 16);
         ctx.fillStyle = '#fde68a';
         ctx.fillText(`${m}m`, mx, gY + 18);
       }
     }
 
-    _getHeldDuckCoords(slot, stageX, phase, throwProgress, animTime) {
-      const gY = this.viewport.groundY;
-      const px = stageX - 126 + slot * 40;
-      const py = gY - 22 + (slot % 2) * 3;
-      let armAngle = -0.35 + Math.sin(animTime * 4 + slot) * 0.08;
-      if (phase === 'throwing') {
-        if (throwProgress < 0.45) {
-          armAngle = -0.5 - (throwProgress / 0.45) * 1.6;
-        } else {
-          const releaseRatio = (throwProgress - 0.45) / 0.55;
-          armAngle = -2.1 + releaseRatio * 2.55;
-        }
-      } else if (phase !== 'launching') {
-        armAngle = 0.55 + Math.sin(animTime * 9 + slot) * 0.25;
-      }
-      const handX = px + 4 + Math.cos(armAngle) * 21;
-      const handY = py - 48 + Math.sin(armAngle) * 21;
-      return { px, py, handX, handY, armAngle };
-    }
-
-    _drawStartStageAndPajoki(ctx, state, cameraX) {
-      const stageX = this.worldToScreenX(0, cameraX);
-      if (stageX < -340 || stageX > this.viewport.width + 280) return;
+    _drawStartStageAndThrowers(ctx, state, cameraX, animTime) {
+      const stageLeftX = 80 - cameraX;
+      if (stageLeftX < -360 || stageLeftX > this.viewport.width + 220) return;
 
       const gY = this.viewport.groundY;
-      const phase = state.phase || 'launching';
-      const throwProgress = clamp(state.throwProgress, 0, 1, 0);
-      const animTime = num(state.animTime, 0);
-
-      // Woven bamboo start platform with Pucuak Rabuang front trim
       ctx.save();
+
+      // Bamboo start platform under the 4 throwers (x: 80..295 - cameraX, y: 514..635)
       ctx.fillStyle = '#78350f';
-      roundedRectPath(ctx, stageX - 165, gY - 22, 210, 26, 5);
+      roundedRectPath(ctx, stageLeftX, 578, 215, 22, 5);
       ctx.fill();
       ctx.fillStyle = '#b45309';
-      ctx.fillRect(stageX - 165, gY - 22, 210, 6);
-      drawPucuakRabuangTrim(ctx, stageX - 158, gY - 12, 196, 8, '#eab308');
+      ctx.fillRect(stageLeftX, 578, 215, 5);
+      drawPucuakRabuangTrim(ctx, stageLeftX + 8, 586, 198, 8, '#eab308');
 
-      // Bamboo support stilts & cross-braces
       ctx.fillStyle = '#451a03';
-      for (const bx of [-152, -92, -32, 26]) {
-        ctx.fillRect(stageX + bx, gY + 4, 10, 28);
+      for (const bx of [14, 72, 134, 192]) {
+        ctx.fillRect(stageLeftX + bx, 600, 9, gY - 600);
       }
 
-      // Start arch & twin vertical Marawa flags
+      // Start gate & twin Marawa flags
+      const archX = 250 - cameraX;
       ctx.fillStyle = '#18181b';
-      ctx.fillRect(stageX - 142, gY - 168, 7, 146);
-      ctx.fillRect(stageX + 26, gY - 178, 8, 156);
-      drawWavingMarawaFlag(ctx, stageX - 170, gY - 168, 28, 18, animTime, 0.5);
-      drawWavingMarawaFlag(ctx, stageX + 34, gY - 178, 36, 22, animTime, 1.4);
+      ctx.fillRect(stageLeftX + 12, 412, 7, 166);
+      ctx.fillRect(archX + 8, 402, 8, 176);
+      drawWavingMarawaFlag(ctx, stageLeftX - 16, 412, 28, 18, animTime, 0.5);
+      drawWavingMarawaFlag(ctx, archX + 16, 402, 36, 22, animTime, 1.4);
 
       ctx.fillStyle = '#991b1b';
-      roundedRectPath(ctx, stageX - 16, gY - 172, 48, 20, 4);
+      roundedRectPath(ctx, archX - 18, 406, 52, 20, 4);
       ctx.fill();
       ctx.fillStyle = '#fef3c7';
       ctx.font = 'bold 11px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('START', stageX + 8, gY - 158);
+      ctx.fillText('START', archX + 8, 420);
 
-      const racers = Array.isArray(state.racers) && state.racers.length === 4 ? state.racers : [null, null, null, null];
+      const rivals = Array.isArray(state.rivals) ? state.rivals : [];
+      const playerThrower = state.playerThrower || {
+        baseX: 205,
+        baseY: 580,
+        scale: 1.12,
+        shirtColor: '#dc2626',
+        isPlayer: true,
+        swing: -0.45,
+      };
 
-      // Draw all 4 pajoki on the start line (back-to-front so player pajoki stands cleanly in front)
-      const drawOrder = [3, 2, 1, 0];
-      for (const slot of drawOrder) {
-        const racer = racers[slot];
-        const isPlayer = racer ? Boolean(racer.isPlayer) : slot === 0;
-        const coords = this._getHeldDuckCoords(slot, stageX, phase, throwProgress, animTime);
-        const px = coords.px;
-        const py = coords.py;
-        const armAngle = coords.armAngle;
+      // Build draw order (back-to-front by baseY so player thrower stands crisply in front)
+      const throwers = [];
+      rivals.forEach((r, idx) => {
+        if (r && r.thrower) {
+          throwers.push({
+            thrower: r.thrower,
+            isPlayer: false,
+            label: r.isNemesis ? 'RIVAL' : `P${idx + 2}`,
+          });
+        }
+      });
+      throwers.push({
+        thrower: playerThrower,
+        isPlayer: true,
+        label: 'PAJOKI KAMU',
+      });
+      throwers.sort((a, b) => num(a.thrower.baseY, 550) - num(b.thrower.baseY, 550));
 
-        const tunicColor = isPlayer
-          ? '#dc2626'
-          : slot === 1
-            ? '#1d4ed8'
-            : slot === 2
-              ? '#047857'
-              : '#7c2d12';
+      for (const entry of throwers) {
+        const t = entry.thrower;
+        const sc = Math.max(0.5, num(t.scale, 1));
+        const px = num(t.baseX, 205) - cameraX;
+        const py = num(t.baseY, 580);
+        const hand = getThrowerHandPos(px, py, sc, num(t.swing, -0.45));
+        const tunicColor = entry.isPlayer ? '#dc2626' : t.shirtColor || '#1d4ed8';
 
-        // Warm stage spotlight glow behind player's pajoki
-        if (isPlayer) {
+        if (entry.isPlayer) {
           ctx.save();
           ctx.fillStyle = 'rgba(250, 204, 21, 0.22)';
           ctx.beginPath();
-          ctx.ellipse(px, py - 44, 30, 52, 0, 0, Math.PI * 2);
+          ctx.ellipse(px, py - 46 * sc, 32 * sc, 54 * sc, 0, 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
         }
 
         ctx.save();
         ctx.translate(px, py);
-
-        // Subtle wind-up crouch during throwing
-        if (phase === 'throwing' && throwProgress < 0.45) {
-          ctx.rotate(-0.14 * (throwProgress / 0.45));
-        } else if (phase === 'throwing' && throwProgress >= 0.45) {
-          ctx.rotate(0.18 * (1 - (throwProgress - 0.45) / 0.55));
-        }
+        ctx.scale(sc, sc);
 
         // Legs
         ctx.fillStyle = '#18181b';
-        ctx.fillRect(-7, -22, 6, 22);
-        ctx.fillRect(2, -22, 6, 22);
+        ctx.fillRect(-7, -24, 6, 24);
+        ctx.fillRect(2, -24, 6, 24);
 
         // Taluak Balango shirt + golden songket waist wrap
         ctx.fillStyle = tunicColor;
-        roundedRectPath(ctx, -11, -54, 22, 34, 5);
+        roundedRectPath(ctx, -12, -58, 24, 36, 5);
         ctx.fill();
         ctx.fillStyle = '#eab308';
-        ctx.fillRect(-11, -28, 22, 6);
-        drawPucuakRabuangTrim(ctx, -10, -28, 20, 5, '#18181b');
+        ctx.fillRect(-12, -30, 24, 6);
+        drawPucuakRabuangTrim(ctx, -10, -30, 20, 5, '#18181b');
 
         // Head
         ctx.fillStyle = '#d97706';
         ctx.beginPath();
-        ctx.arc(0, -64, 9, 0, Math.PI * 2);
+        ctx.arc(0, -68, 9.5, 0, Math.PI * 2);
         ctx.fill();
 
-        // Minangkabau angled deta/saluak (NOT Javanese blangkon)
-        drawMinangDeta(ctx, 0, -68, 1.0, '#18181b', '#eab308');
+        // Minangkabau angled deta/saluak (NOT blangkon)
+        drawMinangDeta(ctx, 0, -72, 1.0, '#18181b', '#eab308');
+        ctx.restore();
 
-        // Throwing arm
+        // Throwing arm aligned with getThrowerHandPos kinematics
         ctx.save();
-        ctx.translate(4, -48);
-        ctx.rotate(armAngle);
-        ctx.fillStyle = tunicColor;
-        roundedRectPath(ctx, -3, -3, 22, 7, 3);
-        ctx.fill();
+        ctx.strokeStyle = tunicColor;
+        ctx.lineWidth = 7 * sc;
+        ctx.beginPath();
+        ctx.moveTo(hand.shoulderX, hand.shoulderY);
+        ctx.lineTo(hand.x, hand.y);
+        ctx.stroke();
+
         ctx.fillStyle = '#d97706';
         ctx.beginPath();
-        ctx.arc(20, 0.5, 4, 0, Math.PI * 2);
+        ctx.arc(hand.x, hand.y, 4.2 * sc, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
 
-        // Prominent marker on Player's Pajoki vs compact markers on rivals
-        if (isPlayer) {
+        // Badge above pajoki
+        if (entry.isPlayer) {
           const bounceY = Math.sin(animTime * 6) * 3;
+          const badgeY = py - 118 * sc + bounceY;
           ctx.fillStyle = '#eab308';
-          roundedRectPath(ctx, -48, -110 + bounceY, 96, 22, 6);
+          roundedRectPath(ctx, px - 48, badgeY, 96, 22, 6);
           ctx.fill();
           ctx.strokeStyle = '#18181b';
           ctx.lineWidth = 2;
           ctx.stroke();
 
-          // Downward pointer arrow
           ctx.fillStyle = '#eab308';
           ctx.beginPath();
-          ctx.moveTo(-6, -88 + bounceY);
-          ctx.lineTo(6, -88 + bounceY);
-          ctx.lineTo(0, -81 + bounceY);
+          ctx.moveTo(px - 6, badgeY + 22);
+          ctx.lineTo(px + 6, badgeY + 22);
+          ctx.lineTo(px, badgeY + 29);
           ctx.closePath();
           ctx.fill();
 
           ctx.fillStyle = '#18181b';
           ctx.font = 'bold 11px sans-serif';
           ctx.textAlign = 'center';
-          ctx.fillText('PAJOKI KAMU', 0, -95 + bounceY);
+          ctx.fillText('PAJOKI KAMU', px, badgeY + 15);
         } else {
-          const roleTag = racer && racer.isRival ? 'RIVAL' : `P${slot + 1}`;
           ctx.fillStyle = 'rgba(24, 24, 27, 0.72)';
-          roundedRectPath(ctx, -20, -96, 40, 14, 4);
+          roundedRectPath(ctx, px - 20, py - 102 * sc, 40, 14, 4);
           ctx.fill();
           ctx.fillStyle = '#f8fafc';
           ctx.font = 'bold 9px sans-serif';
           ctx.textAlign = 'center';
-          ctx.fillText(roleTag, 0, -86);
+          ctx.fillText(entry.label, px, py - 92 * sc);
         }
-
-        ctx.restore();
       }
 
       ctx.restore();
     }
 
-    _drawFinishGate(ctx, raceDistance, cameraX, animTime) {
-      const fx = this.worldToScreenX(raceDistance, cameraX);
+    _drawFinishGate(ctx, finishWorldX, playerDistM, metersToPx, animTime) {
+      const fx = VIEWPORT.playerScreenX + (finishWorldX - playerDistM) * metersToPx;
       if (fx < -160 || fx > this.viewport.width + 160) return;
 
       const gY = this.viewport.groundY;
       ctx.save();
 
-      // Twin timber/bamboo archway towers
       ctx.fillStyle = '#78350f';
-      ctx.fillRect(fx - 14, gY - 340, 12, 345);
-      ctx.fillRect(fx + 36, gY - 340, 12, 345);
+      ctx.fillRect(fx - 14, 155, 12, gY - 150);
+      ctx.fillRect(fx + 36, 155, 12, gY - 150);
 
-      // Pucuak Rabuang gold trim on towers
-      drawPucuakRabuangTrim(ctx, fx - 14, gY - 210, 12, 8, '#eab308');
-      drawPucuakRabuangTrim(ctx, fx + 36, gY - 210, 12, 8, '#eab308');
+      drawPucuakRabuangTrim(ctx, fx - 14, 340, 12, 8, '#eab308');
+      drawPucuakRabuangTrim(ctx, fx + 36, 340, 12, 8, '#eab308');
 
       // Curved Minang gonjong crown atop finish gate
       ctx.fillStyle = '#18181b';
       ctx.beginPath();
-      ctx.moveTo(fx - 36, gY - 368);
-      ctx.quadraticCurveTo(fx - 8, gY - 342, fx + 17, gY - 358);
-      ctx.quadraticCurveTo(fx + 42, gY - 342, fx + 70, gY - 368);
-      ctx.lineTo(fx + 54, gY - 336);
-      ctx.lineTo(fx - 20, gY - 336);
+      ctx.moveTo(fx - 36, 126);
+      ctx.quadraticCurveTo(fx - 8, 152, fx + 17, 136);
+      ctx.quadraticCurveTo(fx + 42, 152, fx + 70, 126);
+      ctx.lineTo(fx + 54, 158);
+      ctx.lineTo(fx - 20, 158);
       ctx.closePath();
       ctx.fill();
 
-      // Silver-gold gonjong tips
       ctx.fillStyle = '#fde047';
       ctx.beginPath();
-      ctx.arc(fx - 36, gY - 368, 3, 0, Math.PI * 2);
-      ctx.arc(fx + 70, gY - 368, 3, 0, Math.PI * 2);
+      ctx.arc(fx - 36, 126, 3, 0, Math.PI * 2);
+      ctx.arc(fx + 70, 126, 3, 0, Math.PI * 2);
       ctx.fill();
 
-      // Marawa arch banner & border
-      drawMarawaBanner(ctx, fx - 20, gY - 336, 74, 28);
+      drawMarawaBanner(ctx, fx - 20, 158, 74, 28);
       ctx.strokeStyle = '#fef3c7';
       ctx.lineWidth = 2;
-      ctx.strokeRect(fx - 20, gY - 336, 74, 28);
+      ctx.strokeRect(fx - 20, 158, 74, 28);
 
-      // Twin waving vertical 3-color Marawa flags atop gate towers
-      drawWavingMarawaFlag(ctx, fx - 44, gY - 392, 30, 22, animTime, 0.3);
-      drawWavingMarawaFlag(ctx, fx + 48, gY - 392, 30, 22, animTime, 1.9);
+      drawWavingMarawaFlag(ctx, fx - 44, 102, 30, 22, animTime, 0.3);
+      drawWavingMarawaFlag(ctx, fx + 48, 102, 30, 22, animTime, 1.9);
 
       // Rippling vertical Marawa finish ribbon spanning the flight corridor
-      for (let i = 0; i < 7; i += 1) {
+      const ribbonCount = 10;
+      for (let i = 0; i < ribbonCount; i += 1) {
         const segWave = Math.sin(animTime * 6 + i * 0.7) * 4;
         ctx.fillStyle = i % 3 === 0 ? MARAWA_COLORS.black : i % 3 === 1 ? MARAWA_COLORS.red : MARAWA_COLORS.yellow;
-        ctx.fillRect(fx + 11 + segWave, gY - 304 + i * 42, 12, 34);
+        ctx.fillRect(fx + 11 + segWave, 192 + i * 42, 12, 34);
       }
 
-      // Crisp FINISH plaque
       ctx.fillStyle = 'rgba(24, 24, 27, 0.86)';
-      roundedRectPath(ctx, fx - 14, gY - 364, 62, 20, 5);
+      roundedRectPath(ctx, fx - 14, 130, 62, 20, 5);
       ctx.fill();
       ctx.fillStyle = '#fef08a';
       ctx.font = 'bold 13px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('FINISH', fx + 17, gY - 349);
+      ctx.fillText('FINISH', fx + 17, 145);
       ctx.restore();
     }
 
-    _drawPickups(ctx, pickups, cameraX, animTime) {
-      if (!Array.isArray(pickups)) return;
-      for (const item of pickups) {
+    _drawEntities(ctx, entities, playerDistM, metersToPx, animTime) {
+      if (!Array.isArray(entities)) return;
+      const gY = this.viewport.groundY;
+
+      for (const item of entities) {
         if (!item || item.collected) continue;
-        const sx = this.worldToScreenX(item.x, cameraX);
-        if (sx < -80 || sx > this.viewport.width + 80) continue;
-        const sy = this.altitudeToScreenY(item.altitude);
+
+        // Shield knock-out spinning obstacle trajectory
+        if (item.knockedOut) {
+          const kx = num(item.kx, -200);
+          const ky = num(item.ky, 300);
+          if (kx < -160 || kx > this.viewport.width + 160 || ky > this.viewport.height + 160) continue;
+          ctx.save();
+          ctx.translate(kx, ky);
+          ctx.rotate(num(item.krot, 0));
+          this._drawObstacleShape(ctx, item.type, 0, 0, gY, animTime, true);
+          ctx.restore();
+          continue;
+        }
+
+        const sx = VIEWPORT.playerScreenX + (num(item.m, 0) - playerDistM) * metersToPx;
+        if (sx < -120 || sx > this.viewport.width + 120) continue;
+        const iy = num(item.y, 300);
 
         ctx.save();
         if (item.type === 'updraft') {
-          if (item.usedByPlayer) {
-            ctx.globalAlpha = 0.28;
-          }
-          const baseY = Number.isFinite(item.baseAltitude) ? this.altitudeToScreenY(item.baseAltitude) : sy + 70;
-          const topY = Number.isFinite(item.topAltitude) ? this.altitudeToScreenY(item.topAltitude) : sy - 70;
-          const colTop = Math.min(topY, baseY);
-          const colH = Math.max(80, Math.abs(baseY - topY));
-          const pulse = Math.sin(animTime * 6 + num(item.x)) * 5;
-          const grad = ctx.createLinearGradient(sx, colTop + colH, sx, colTop);
+          const w = Math.max(24, num(item.w, 66));
+          const h = Math.max(60, num(item.h, 250));
+          const topY = iy - h * 0.5;
+          const grad = ctx.createLinearGradient(sx, topY + h, sx, topY);
           grad.addColorStop(0, 'rgba(56, 189, 248, 0.05)');
           grad.addColorStop(0.5, 'rgba(125, 211, 252, 0.35)');
           grad.addColorStop(1, 'rgba(224, 242, 254, 0.05)');
           ctx.fillStyle = grad;
-          ctx.fillRect(sx - 24, colTop, 48, colH);
+          ctx.fillRect(sx - w * 0.5, topY, w, h);
 
+          const pulse = Math.sin(animTime * 6 + num(item.m)) * 5;
           ctx.strokeStyle = '#bae6fd';
           ctx.lineWidth = 2.5;
           for (let i = -1; i <= 1; i += 1) {
-            const ry = colTop + colH * 0.5 + ((animTime * 75 + i * 34) % 90) - 45;
+            const ry = topY + h * 0.5 + ((animTime * 90 + i * 50) % Math.max(40, h - 40)) - (h - 40) * 0.5;
             ctx.beginPath();
             ctx.arc(sx + pulse * 0.4, ry, 18 - Math.abs(i) * 3, Math.PI * 1.1, Math.PI * 1.9);
             ctx.stroke();
           }
-        } else {
-          // Padi Emas golden rice sheaf
-          const bob = Math.sin(animTime * 5 + num(item.x) * 0.2) * 5;
-          ctx.translate(sx, sy + bob);
-          ctx.fillStyle = 'rgba(250, 204, 21, 0.25)';
+        } else if (item.type === 'chili') {
+          const bob = Math.sin(animTime * 6 + num(item.m) * 0.2) * 5;
+          ctx.translate(sx, iy + bob);
+          ctx.fillStyle = 'rgba(239, 68, 68, 0.25)';
           ctx.beginPath();
           ctx.arc(0, 0, 22, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Red chili pod
+          ctx.fillStyle = '#dc2626';
+          ctx.beginPath();
+          ctx.moveTo(-6, -10);
+          ctx.quadraticCurveTo(10, -4, 4, 15);
+          ctx.quadraticCurveTo(-10, 6, -6, -10);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.strokeStyle = '#16a34a';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(-4, -10);
+          ctx.lineTo(-1, -17);
+          ctx.stroke();
+        } else if (item.type === 'padi') {
+          const bob = Math.sin(animTime * 5 + num(item.m) * 0.2) * 5;
+          ctx.translate(sx, iy + bob);
+          ctx.fillStyle = 'rgba(250, 204, 21, 0.25)';
+          ctx.beginPath();
+          ctx.arc(0, 0, 24, 0, Math.PI * 2);
           ctx.fill();
 
           ctx.strokeStyle = '#facc15';
           ctx.lineWidth = 3;
           for (let a = -2; a <= 2; a += 1) {
             ctx.beginPath();
-            ctx.moveTo(0, 12);
-            ctx.quadraticCurveTo(a * 5, -2, a * 7, -14);
+            ctx.moveTo(0, 13);
+            ctx.quadraticCurveTo(a * 5, -2, a * 7, -15);
             ctx.stroke();
           }
           ctx.fillStyle = '#dc2626';
           ctx.fillRect(-6, 3, 12, 4);
+        } else if (item.type === 'kite' || item.type === 'scarecrow') {
+          this._drawObstacleShape(ctx, item.type, sx, iy, gY, animTime, false, num(item.m));
         }
         ctx.restore();
       }
     }
 
-    _drawObstacles(ctx, obstacles, cameraX, animTime) {
-      if (!Array.isArray(obstacles)) return;
-      const gY = this.viewport.groundY;
-
-      for (const obs of obstacles) {
-        if (!obs) continue;
-        const sx = this.worldToScreenX(obs.x, cameraX);
-        if (sx < -90 || sx > this.viewport.width + 90) continue;
-
-        ctx.save();
-        if (obs.deflected) {
-          const pivotY = this.altitudeToScreenY(obs.altitude);
-          ctx.globalAlpha = 0.38;
-          ctx.translate(sx, pivotY);
-          ctx.rotate(0.55);
-          ctx.translate(-sx, -pivotY);
-        }
-        if (obs.type === 'kite') {
-          // Swaying Layangan (Minang kite obstacle)
-          const swayX = Math.sin(animTime * 3.2 + num(obs.x) * 0.1) * 8;
-          const sy = this.altitudeToScreenY(obs.altitude);
+    _drawObstacleShape(ctx, type, sx, sy, groundY, animTime, isKnockedOut = false, mSeed = 0) {
+      if (type === 'kite') {
+        const swayX = isKnockedOut ? 0 : Math.sin(animTime * 3.2 + mSeed * 0.1) * 7;
+        if (!isKnockedOut) {
           ctx.strokeStyle = 'rgba(255,255,255,0.45)';
           ctx.lineWidth = 1.5;
           ctx.beginPath();
           ctx.moveTo(sx + swayX, sy + 18);
-          ctx.lineTo(sx - 18, gY);
+          ctx.lineTo(sx - 18, groundY);
           ctx.stroke();
+        }
 
-          ctx.translate(sx + swayX, sy);
-          ctx.rotate(Math.sin(animTime * 3.2) * 0.12);
-          ctx.fillStyle = '#dc2626';
+        ctx.translate(sx + swayX, sy);
+        if (!isKnockedOut) ctx.rotate(Math.sin(animTime * 3.2) * 0.12);
+
+        ctx.fillStyle = '#dc2626';
+        ctx.beginPath();
+        ctx.moveTo(0, -24);
+        ctx.lineTo(20, 0);
+        ctx.lineTo(0, 24);
+        ctx.lineTo(-20, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.strokeStyle = '#eab308';
+        ctx.beginPath();
+        ctx.moveTo(0, 24);
+        ctx.quadraticCurveTo(10, 38, -6, 52);
+        ctx.stroke();
+        return;
+      }
+
+      // Scarecrow (orang-orangan sawah)
+      if (!isKnockedOut) {
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(sx, groundY + 4);
+        ctx.lineTo(sx, sy - 20);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = '#78350f';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(sx - 24, sy - 6);
+      ctx.lineTo(sx + 24, sy - 6);
+      ctx.stroke();
+
+      ctx.fillStyle = '#d97706';
+      roundedRectPath(ctx, sx - 13, sy - 14, 26, 36, 4);
+      ctx.fill();
+
+      ctx.fillStyle = '#fef3c7';
+      ctx.beginPath();
+      ctx.arc(sx, sy - 26, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#92400e';
+      ctx.beginPath();
+      ctx.moveTo(sx - 18, sy - 30);
+      ctx.lineTo(sx, sy - 44);
+      ctx.lineTo(sx + 18, sy - 30);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    _drawDucks(ctx, state, playerDistM, metersToPx, cameraX, animTime) {
+      const phase = state.phase || 'launching';
+      const inHands = phase === 'launching' || phase === 'throwing';
+      const duckBuild = state.duckBuild && typeof state.duckBuild === 'object' ? state.duckBuild : {};
+      const turboEffect = duckBuild.turboEffect || 'speed';
+      const rivals = Array.isArray(state.rivals) ? state.rivals : [];
+
+      for (const r of rivals) {
+        if (!r) continue;
+        const sx = inHands ? num(r.screenX, 180) - cameraX : VIEWPORT.playerScreenX + (num(r.distM, 0) - playerDistM) * metersToPx;
+        if (sx < -120 || sx > this.viewport.width + 120) continue;
+        const sy = num(r.y, 300);
+        this._drawSingleDuck(ctx, {
+          sx,
+          sy,
+          vy: num(r.vy, 0),
+          flapPhase: num(r.flapPhase, 0),
+          primary: safeColor(r.bodyColor, '#a98467'),
+          accent: safeColor(r.bandColor, '#0284c7'),
+          isPlayer: false,
+          isStunned: false,
+          isEliminated: false,
+          isTurbo: num(r.boostTimer, 0) > 0,
+          turboEffect: r.turboEffect || (r.isNemesis ? 'speed' : 'lift'),
+          name: r.name || 'Rival',
+          animTime,
+        });
+      }
+
+      const p = state.player && typeof state.player === 'object' ? state.player : null;
+      if (p) {
+        const px = inHands ? num(p.screenX, 250) - cameraX : num(p.screenX, VIEWPORT.playerScreenX);
+        const py = num(p.y, 360);
+        const invuln = num(p.invulnTimer, 0);
+        if (invuln <= 0 || Math.floor(animTime * 16) % 2 === 0) {
+          this._drawSingleDuck(ctx, {
+            sx: px,
+            sy: py,
+            vy: num(p.vy, 0),
+            flapPhase: num(p.flapPhase, 0),
+            primary: safeColor(duckBuild.primaryColor, '#1f2937'),
+            accent: safeColor(duckBuild.accentColor, '#eab308'),
+            isPlayer: true,
+            isStunned: num(p.stunTimer, 0) > 0,
+            isEliminated: phase === 'eliminated',
+            isTurbo: num(p.turboTimer, 0) > 0,
+            turboEffect,
+            name: duckBuild.duckName || 'Itiak Kamu',
+            animTime,
+          });
+        }
+      }
+    }
+
+    _drawSingleDuck(ctx, opts) {
+      const { sx, sy, vy, flapPhase, primary, accent, isPlayer, isStunned, isEliminated, isTurbo, turboEffect, name, animTime } = opts;
+      ctx.save();
+      ctx.translate(sx, sy);
+
+      if (isTurbo && !isEliminated) {
+        if (turboEffect === 'shield') {
+          ctx.strokeStyle = '#facc15';
+          ctx.fillStyle = 'rgba(250, 204, 21, 0.18)';
+          ctx.lineWidth = 3;
           ctx.beginPath();
-          ctx.moveTo(0, -24);
-          ctx.lineTo(20, 0);
-          ctx.lineTo(0, 24);
-          ctx.lineTo(-20, 0);
-          ctx.closePath();
+          ctx.arc(0, 0, 32, 0, Math.PI * 2);
           ctx.fill();
-          ctx.strokeStyle = '#fde047';
-          ctx.lineWidth = 2;
           ctx.stroke();
-
-          // Kite tail ribbons
-          ctx.strokeStyle = '#eab308';
+        } else if (turboEffect === 'lift') {
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 2.5;
           ctx.beginPath();
-          ctx.moveTo(0, 24);
-          ctx.quadraticCurveTo(10, 38, -6, 52);
+          ctx.ellipse(0, 12, 26, 9, 0, 0, Math.PI * 2);
           ctx.stroke();
         } else {
-          // Orang-orangan sawah (scarecrow anchored on field)
-          const sy = this.altitudeToScreenY(obs.altitude);
-          ctx.strokeStyle = '#78350f';
-          ctx.lineWidth = 6;
+          ctx.fillStyle = 'rgba(239, 68, 68, 0.45)';
           ctx.beginPath();
-          ctx.moveTo(sx, gY + 6);
-          ctx.lineTo(sx, sy - 10);
-          ctx.stroke();
-
-          // Crossbar arms
-          ctx.beginPath();
-          ctx.moveTo(sx - 24, sy + 2);
-          ctx.lineTo(sx + 24, sy + 2);
-          ctx.stroke();
-
-          // Straw coat
-          ctx.fillStyle = '#d97706';
-          roundedRectPath(ctx, sx - 13, sy - 6, 26, 30, 4);
-          ctx.fill();
-
-          // Caping/straw head
-          ctx.fillStyle = '#fef3c7';
-          ctx.beginPath();
-          ctx.arc(sx, sy - 16, 10, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#92400e';
-          ctx.beginPath();
-          ctx.moveTo(sx - 18, sy - 20);
-          ctx.lineTo(sx, sy - 34);
-          ctx.lineTo(sx + 18, sy - 20);
+          ctx.moveTo(-18, -8);
+          ctx.lineTo(-48 - Math.sin(animTime * 24) * 8, 0);
+          ctx.lineTo(-18, 8);
           ctx.closePath();
           ctx.fill();
         }
-        ctx.restore();
       }
-    }
 
-    _drawRacers(ctx, state, cameraX, animTime) {
-      const racers = Array.isArray(state.racers) ? state.racers : [];
-      const phase = state.phase || 'launching';
-      const throwProgress = clamp(state.throwProgress, 0, 1, 0);
-      const stageX = this.worldToScreenX(0, cameraX);
-      const heldInHands = phase === 'launching' || (phase === 'throwing' && throwProgress < 0.45);
-      // Draw NPCs first, player last so player duck stays crisp on top
-      const ordered = [...racers].sort((a, b) => Number(Boolean(a && a.isPlayer)) - Number(Boolean(b && b.isPlayer)));
+      // Y-down tilt: negative vy = climbing (tilt up -> negative rotation)
+      const tilt = isEliminated
+        ? 0.45
+        : isStunned
+          ? Math.sin(animTime * 26) * 0.35
+          : clamp(vy * 0.0012, -0.42, 0.42, 0);
+      ctx.rotate(tilt);
 
-      for (const racer of ordered) {
-        if (!racer) continue;
-        let sx = this.worldToScreenX(racer.x, cameraX);
-        let sy = this.altitudeToScreenY(racer.altitude);
-        if (heldInHands) {
-          const slot = clamp(racer.slot, 0, 3, 0);
-          const hand = this._getHeldDuckCoords(slot, stageX, phase, throwProgress, animTime);
-          sx = hand.handX;
-          sy = hand.handY;
-        }
-        if (sx < -120 || sx > this.viewport.width + 120) continue;
+      ctx.fillStyle = primary;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 20, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
 
-        const primary = safeColor(racer.appearance && racer.appearance.primaryColor, racer.isPlayer ? '#1f2937' : '#334155');
-        const accent = safeColor(racer.appearance && racer.appearance.accentColor, racer.isPlayer ? '#eab308' : '#38bdf8');
-        const isStunned = num(racer.stunTimer, 0) > 0;
-        const isEliminated = racer.status === 'eliminated';
-        const isTurbo = Boolean(racer.turboActive);
+      ctx.fillStyle = accent;
+      ctx.beginPath();
+      ctx.moveTo(-17, -2);
+      ctx.lineTo(-27, -9);
+      ctx.lineTo(-22, 4);
+      ctx.closePath();
+      ctx.fill();
 
+      ctx.fillStyle = primary;
+      ctx.beginPath();
+      ctx.arc(16, -9, 8.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#f97316';
+      ctx.beginPath();
+      ctx.moveTo(23, -11);
+      ctx.lineTo(33, -8);
+      ctx.lineTo(23, -5);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(18, -11, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#18181b';
+      ctx.beginPath();
+      ctx.arc(18.7, -11, 1.3, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = accent;
+      ctx.fillRect(6, -5, 11, 4);
+
+      const wingAngle = isEliminated ? 0.25 : Math.sin(flapPhase) * 0.78;
+      ctx.save();
+      ctx.translate(-2, -2);
+      ctx.rotate(wingAngle);
+      ctx.fillStyle = accent;
+      ctx.beginPath();
+      ctx.ellipse(-3, -6, 12, 6, -0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      if (isEliminated) {
+        ctx.fillStyle = '#57534e';
+        ctx.beginPath();
+        ctx.arc(-6, 7, 7, 0, Math.PI * 2);
+        ctx.arc(8, 8, 6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      if (isStunned && !isEliminated) {
         ctx.save();
-        ctx.translate(sx, sy);
-
-        // Turbo visual aura
-        if (isTurbo && !isEliminated) {
-          if (racer.turboEffect === 'shield') {
-            ctx.strokeStyle = '#facc15';
-            ctx.fillStyle = 'rgba(250, 204, 21, 0.18)';
-            ctx.lineWidth = 3;
-            ctx.beginPath();
-            ctx.arc(0, 0, 32, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
-          } else if (racer.turboEffect === 'lift') {
-            ctx.strokeStyle = '#38bdf8';
-            ctx.lineWidth = 2.5;
-            ctx.beginPath();
-            ctx.ellipse(0, 12, 26, 9, 0, 0, Math.PI * 2);
-            ctx.stroke();
-          } else {
-            ctx.fillStyle = 'rgba(239, 68, 68, 0.45)';
-            ctx.beginPath();
-            ctx.moveTo(-18, -8);
-            ctx.lineTo(-48 - Math.sin(animTime * 24) * 8, 0);
-            ctx.lineTo(-18, 8);
-            ctx.closePath();
-            ctx.fill();
-          }
-        }
-
-        // Tilt pitch based on vertical velocity or elimination
-        const tilt = isEliminated
-          ? 0.45
-          : isStunned
-            ? Math.sin(animTime * 26) * 0.35
-            : clamp(-num(racer.vy, 0) * 0.0018, -0.42, 0.42, 0);
-        ctx.rotate(tilt);
-
-        // Duck body
-        ctx.fillStyle = primary;
-        ctx.beginPath();
-        ctx.ellipse(0, 0, 20, 12, 0, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Tail feathers
-        ctx.fillStyle = accent;
-        ctx.beginPath();
-        ctx.moveTo(-17, -2);
-        ctx.lineTo(-27, -9);
-        ctx.lineTo(-22, 4);
-        ctx.closePath();
-        ctx.fill();
-
-        // Neck & head
-        ctx.fillStyle = primary;
-        ctx.beginPath();
-        ctx.arc(16, -9, 8.5, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Beak
-        ctx.fillStyle = '#f97316';
-        ctx.beginPath();
-        ctx.moveTo(23, -11);
-        ctx.lineTo(33, -8);
-        ctx.lineTo(23, -5);
-        ctx.closePath();
-        ctx.fill();
-
-        // Eye
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath();
-        ctx.arc(18, -11, 2.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#18181b';
-        ctx.beginPath();
-        ctx.arc(18.7, -11, 1.3, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Minang accent scarf / band
-        ctx.fillStyle = accent;
-        ctx.fillRect(6, -5, 11, 4);
-
-        // Animated wing
-        const flapTimer = num(racer.flapAnimTimer, 0);
-        const wingAngle = isEliminated
-          ? 0.25
-          : flapTimer > 0
-            ? Math.sin(flapTimer * 32) * 0.85
-            : Math.sin(animTime * 9 + num(racer.slot, 0)) * 0.25;
-        ctx.save();
-        ctx.translate(-2, -2);
-        ctx.rotate(wingAngle);
-        ctx.fillStyle = accent;
-        ctx.beginPath();
-        ctx.ellipse(-3, -6, 12, 6, -0.2, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
-
-        // Mud splatter if eliminated on sawah
-        if (isEliminated) {
-          ctx.fillStyle = '#57534e';
+        ctx.fillStyle = '#fde047';
+        for (let s = 0; s < 3; s += 1) {
+          const ang = animTime * 7 + (s * Math.PI * 2) / 3;
+          const starX = sx + Math.cos(ang) * 18;
+          const starY = sy - 26 + Math.sin(ang) * 6;
           ctx.beginPath();
-          ctx.arc(-6, 7, 7, 0, Math.PI * 2);
-          ctx.arc(8, 8, 6, 0, Math.PI * 2);
+          ctx.arc(starX, starY, 3.5, 0, Math.PI * 2);
           ctx.fill();
         }
-
         ctx.restore();
+      }
 
-        // Stun dizzy stars above duck
-        if (isStunned && !isEliminated) {
-          ctx.save();
-          ctx.fillStyle = '#fde047';
-          for (let s = 0; s < 3; s += 1) {
-            const ang = animTime * 7 + (s * Math.PI * 2) / 3;
-            const starX = sx + Math.cos(ang) * 18;
-            const starY = sy - 26 + Math.sin(ang) * 6;
-            ctx.beginPath();
-            ctx.arc(starX, starY, 3.5, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          ctx.restore();
-        }
-
-        // Player name tag
-        if (racer.isPlayer) {
-          ctx.save();
-          ctx.font = 'bold 12px sans-serif';
-          ctx.textAlign = 'center';
-          ctx.fillStyle = '#fde047';
-          ctx.fillText(racer.duckName || 'Kamu', sx, sy - 28);
-          ctx.restore();
-        }
+      if (isPlayer) {
+        ctx.save();
+        ctx.font = 'bold 12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fde047';
+        ctx.fillText(name, sx, sy - 28);
+        ctx.restore();
       }
     }
 
-    _drawParticles(ctx, particles, cameraX) {
+    _drawParticles(ctx, particles) {
       if (!Array.isArray(particles)) return;
       for (const p of particles) {
         if (!p) continue;
-        const sx = p.screenSpace ? num(p.x) : this.worldToScreenX(p.x, cameraX);
-        const sy = p.screenSpace ? num(p.y) : this.altitudeToScreenY(p.altitude);
         const alpha = clamp(num(p.life, 0) / Math.max(0.01, num(p.maxLife, 1)), 0, 1, 0);
         if (alpha <= 0) continue;
-
         ctx.save();
         ctx.globalAlpha = alpha;
         ctx.fillStyle = p.color || '#fde047';
         ctx.beginPath();
-        ctx.arc(sx, sy, Math.max(1.5, num(p.size, 4)), 0, Math.PI * 2);
+        ctx.arc(num(p.x), num(p.y), Math.max(1.5, num(p.size, 4)), 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
     }
 
-    _drawFeedbackPopups(ctx, popups, cameraX) {
+    _drawPopups(ctx, popups) {
       if (!Array.isArray(popups)) return;
       for (const pop of popups) {
         if (!pop || !pop.text) continue;
-        const sx = this.worldToScreenX(pop.x, cameraX);
-        if (sx < -160 || sx > this.viewport.width + 160) continue;
-        const sy = this.altitudeToScreenY(pop.altitude);
-        const alpha = clamp(num(pop.life, 0) / Math.max(0.01, num(pop.maxLife, 1)), 0, 1, 0);
+        const sx = num(pop.x);
+        const sy = num(pop.y);
+        const alpha = clamp(num(pop.life, 0) / 0.95, 0, 1, 0);
         if (alpha <= 0) continue;
 
         const label = String(pop.text);
-        const pillW = Math.max(96, label.length * 7.6 + 22);
+        const pillW = Math.max(100, label.length * 7.6 + 22);
 
         ctx.save();
         ctx.globalAlpha = alpha;
@@ -1271,8 +1316,7 @@
       }
     }
 
-    _drawWeatherOverlay(ctx, weather, animTime) {
-      const cond = weather.condition || 'cerah';
+    _drawWeatherOverlay(ctx, cond, animTime, currentWind) {
       const w = this.viewport.width;
       const h = this.viewport.height;
 
@@ -1282,20 +1326,20 @@
         ctx.lineWidth = 1.5;
         for (let i = 0; i < 42; i += 1) {
           const rx = ((i * 67 + animTime * 260) % (w + 60)) - 30;
-          const ry = ((i * 93 + animTime * 580) % h);
+          const ry = (i * 93 + animTime * 580) % h;
           ctx.beginPath();
           ctx.moveTo(rx, ry);
           ctx.lineTo(rx - 8, ry + 18);
           ctx.stroke();
         }
         ctx.restore();
-      } else if (cond === 'berangin') {
+      } else if (cond === 'berangin' || currentWind < -0.2) {
         ctx.save();
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
         ctx.lineWidth = 2;
         for (let i = 0; i < 10; i += 1) {
           const wx = w - (((animTime * 480 + i * 160) % (w + 200)) - 100);
-          const wy = 110 + (i % 5) * 85;
+          const wy = 96 + (i % 5) * 90;
           ctx.beginPath();
           ctx.moveTo(wx, wy);
           ctx.lineTo(wx + 75, wy + 2);
@@ -1316,15 +1360,17 @@
     _drawPhaseHUD(ctx, state) {
       const w = this.viewport.width;
       const phase = state.phase;
+      const courseLen = Math.max(100, state.finishWorldX);
+      const pDist = num(state.playerDistM, 0);
 
-      // Top mini-track progress strip showing all 4 racers
+      // Top mini-track progress strip showing player & 3 rivals over 0..1000m
       const barX = 240;
       const barY = 18;
       const barW = w - 480;
       const barH = 10;
 
       ctx.save();
-      ctx.fillStyle = 'rgba(24, 24, 27, 0.65)';
+      ctx.fillStyle = 'rgba(24, 24, 27, 0.68)';
       roundedRectPath(ctx, barX - 12, barY - 8, barW + 24, 28, 8);
       ctx.fill();
 
@@ -1332,24 +1378,40 @@
       roundedRectPath(ctx, barX, barY, barW, barH, 5);
       ctx.fill();
 
-      const racers = Array.isArray(state.racers) ? state.racers : [];
-      for (const racer of racers) {
-        if (!racer) continue;
-        const pct = clamp(num(racer.x, 0) / Math.max(1, state.raceDistance), 0, 1, 0);
-        const dotX = barX + pct * barW;
-        ctx.fillStyle = racer.isPlayer ? '#eab308' : racer.isRival ? '#ef4444' : '#38bdf8';
+      const rivals = Array.isArray(state.rivals) ? state.rivals : [];
+      for (const r of rivals) {
+        if (!r) continue;
+        const pct = clamp(num(r.distM, 0) / courseLen, 0, 1, 0);
+        ctx.fillStyle = r.isNemesis ? '#ef4444' : r.bandColor || '#38bdf8';
         ctx.beginPath();
-        ctx.arc(dotX, barY + barH * 0.5, racer.isPlayer ? 7 : 5, 0, Math.PI * 2);
+        ctx.arc(barX + pct * barW, barY + barH * 0.5, 5, 0, Math.PI * 2);
         ctx.fill();
       }
+      ctx.fillStyle = '#eab308';
+      ctx.beginPath();
+      ctx.arc(barX + clamp(pDist / courseLen, 0, 1, 0) * barW, barY + barH * 0.5, 7, 0, Math.PI * 2);
+      ctx.fill();
 
-      // Phase-specific canvas overlays
+      // Dynamic wind pill at top-right
+      const windVal = num(state.currentWind, 0);
+      const windLabel = windVal < -0.15 ? `Angin Sakal ${Math.abs(windVal).toFixed(2)}` : windVal > 0.15 ? `Angin Dorong +${windVal.toFixed(2)}` : 'Angin Tenang';
+      ctx.fillStyle = 'rgba(24, 24, 27, 0.72)';
+      roundedRectPath(ctx, w - 210, 12, 186, 26, 7);
+      ctx.fill();
+      ctx.fillStyle = windVal < -0.15 ? '#fca5a5' : '#bae6fd';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(windLabel, w - 117, 29);
+
       if (phase === 'launching') {
         const meterW = 360;
         const meterH = 26;
         const mx = (w - meterW) * 0.5;
         const my = 148;
-        const meterVal = clamp(state.launchMeter, 0, 1, 0.5);
+        const meterVal = clamp(state.launchMeter, 0, 1, 0.2);
+        const sweetHW = clamp(state.sweetHalfWidth, 0.04, 0.25, 0.128);
+        const sweetLeft = clamp(0.54 - sweetHW, 0, 1, 0.412);
+        const sweetRight = clamp(0.54 + sweetHW, 0, 1, 0.668);
 
         ctx.fillStyle = 'rgba(24, 24, 27, 0.85)';
         roundedRectPath(ctx, mx - 24, my - 46, meterW + 48, 108, 14);
@@ -1363,14 +1425,13 @@
         ctx.textAlign = 'center';
         ctx.fillText('TENAGA LEMPARAN PAJOKI — TEKAN SPASI / KLIK!', w * 0.5, my - 16);
 
-        // Meter background
         ctx.fillStyle = '#27272a';
         roundedRectPath(ctx, mx, my, meterW, meterH, 8);
         ctx.fill();
 
-        // SEMPURNA sweet spot (0.78..0.94)
-        const sweetStart = mx + meterW * 0.78;
-        const sweetW = meterW * 0.16;
+        // Exact sweet zone centered at 0.54 +/- sweetHalfWidth
+        const sweetStart = mx + meterW * sweetLeft;
+        const sweetW = Math.max(8, meterW * (sweetRight - sweetLeft));
         ctx.fillStyle = '#22c55e';
         ctx.fillRect(sweetStart, my + 2, sweetW, meterH - 4);
 
@@ -1378,48 +1439,39 @@
         ctx.font = 'bold 11px sans-serif';
         ctx.fillText('SEMPURNA', sweetStart + sweetW * 0.5, my + 44);
 
-        // Moving pointer
         const ptrX = mx + meterVal * meterW;
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(ptrX - 3, my - 4, 6, meterH + 8);
       } else if (phase === 'throwing') {
-        const labelMap = {
-          perfect: 'LEMPARAN SEMPURNA!',
-          great: 'LEMPARAN MANTAP!',
-          good: 'LEMPARAN CUKUP BAIK!',
-          weak: 'LEMPARAN PELAN!',
-        };
-        const label = labelMap[state.launchQuality] || 'BERSIAP TERBANG!';
         ctx.fillStyle = 'rgba(24, 24, 27, 0.82)';
         roundedRectPath(ctx, w * 0.5 - 200, 120, 400, 54, 12);
         ctx.fill();
         ctx.fillStyle = '#facc15';
         ctx.font = 'bold 22px sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText(label, w * 0.5, 154);
+        ctx.fillText('HUUP! PAJOKI MELEMPAR ITIAK!', w * 0.5, 154);
       } else if (phase === 'racing') {
-        const player = racers.find((r) => r && r.isPlayer);
-        if (player && num(player.stunTimer, 0) > 0) {
+        const p = state.player || {};
+        const duckBuild = state.duckBuild || {};
+        if (num(p.stunTimer, 0) > 0) {
           ctx.fillStyle = 'rgba(220, 38, 38, 0.88)';
           roundedRectPath(ctx, w * 0.5 - 150, 62, 300, 36, 10);
           ctx.fill();
           ctx.fillStyle = '#ffffff';
           ctx.font = 'bold 15px sans-serif';
           ctx.textAlign = 'center';
-          ctx.fillText(`STUN RINTANGAN (${num(player.stunTimer).toFixed(1)}s)`, w * 0.5, 85);
-        } else if (player && player.turboActive) {
+          ctx.fillText(`STUN RINTANGAN (${num(p.stunTimer).toFixed(1)}s)`, w * 0.5, 85);
+        } else if (num(p.turboTimer, 0) > 0) {
           ctx.fillStyle = 'rgba(234, 179, 8, 0.92)';
           roundedRectPath(ctx, w * 0.5 - 140, 62, 280, 36, 10);
           ctx.fill();
           ctx.fillStyle = '#18181b';
           ctx.font = 'bold 15px sans-serif';
           ctx.textAlign = 'center';
-          ctx.fillText(`TURBO ${String(player.turboEffect || 'speed').toUpperCase()} AKTIF!`, w * 0.5, 85);
+          ctx.fillText(`TURBO ${String(duckBuild.turboEffect || 'speed').toUpperCase()} AKTIF!`, w * 0.5, 85);
         }
       } else if (phase === 'finished') {
-        const player = racers.find((r) => r && r.isPlayer);
-        const rank = player ? num(player.rank, 1) : 1;
-        const timeSec = (num(state.raceTimeMs, 0) / 1000).toFixed(2);
+        const rank = Math.max(1, num(state.rank, 1));
         ctx.fillStyle = 'rgba(24, 24, 27, 0.88)';
         roundedRectPath(ctx, w * 0.5 - 230, 128, 460, 86, 14);
         ctx.fill();
@@ -1430,10 +1482,8 @@
         ctx.fillText(`FINIS PERINGKAT #${rank}!`, w * 0.5, 168);
         ctx.fillStyle = '#f8fafc';
         ctx.font = 'bold 15px sans-serif';
-        ctx.fillText(`Catatan Waktu: ${timeSec} detik`, w * 0.5, 196);
+        ctx.fillText(`Lintasan ${courseLen} meter tuntas!`, w * 0.5, 196);
       } else if (phase === 'eliminated') {
-        const player = racers.find((r) => r && r.isPlayer);
-        const dist = Math.round(num(player && player.x, 0));
         ctx.fillStyle = 'rgba(127, 29, 29, 0.9)';
         roundedRectPath(ctx, w * 0.5 - 250, 128, 500, 86, 14);
         ctx.fill();
@@ -1443,15 +1493,29 @@
         ctx.fillText('TERELIMINASI — JATUH KE SAWAH!', w * 0.5, 166);
         ctx.fillStyle = '#fee2e2';
         ctx.font = 'bold 14px sans-serif';
-        ctx.fillText(`Jarak Ditempuh: ${dist} meter`, w * 0.5, 194);
+        ctx.fillText(`Jarak Ditempuh: ${Math.round(pDist)} meter`, w * 0.5, 194);
       }
 
       ctx.restore();
     }
   }
 
+  let singletonRenderer = null;
+
+  function drawRace(ctx, state) {
+    if (!ctx || typeof ctx.fillRect !== 'function') return false;
+    if (!singletonRenderer) {
+      singletonRenderer = new RaceRenderer(ctx);
+    } else {
+      singletonRenderer.setContext(ctx);
+    }
+    return singletonRenderer.render(state);
+  }
+
   return {
     RaceRenderer,
+    drawRace,
+    getThrowerHandPos,
     VIEWPORT,
     MARAWA_COLORS,
     SPECTATOR_TEMPLATES,

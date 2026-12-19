@@ -12,6 +12,42 @@
     "createdAt": "2026-12-19T03:00:00.000Z"
   },
   {
+    "id": "rec-54ab99ea",
+    "playerName": "upi",
+    "duckName": "amaik",
+    "recipe": "teh talua, dendeng balado",
+    "turboName": "Lajang Randang Kilat",
+    "timeMs": 20696,
+    "timeSeconds": 20.7,
+    "rank": 1,
+    "source": "local-ai",
+    "createdAt": "2026-12-19T10:26:03.284Z"
+  },
+  {
+    "id": "rec-1f3b52cd",
+    "playerName": "habib",
+    "duckName": "uce",
+    "recipe": "kunig telur, kopi hitam,mie gacoan",
+    "turboName": "Pecut Angin Harau",
+    "timeMs": 21081,
+    "timeSeconds": 21.08,
+    "rank": 1,
+    "source": "local-ai",
+    "createdAt": "2026-12-19T10:32:00.789Z"
+  },
+  {
+    "id": "rec-4ef5bcac",
+    "playerName": "upi",
+    "duckName": "amaik",
+    "recipe": "teh talua, dendeng balado",
+    "turboName": "Lajang Randang Kilat",
+    "timeMs": 21354,
+    "timeSeconds": 21.35,
+    "rank": 1,
+    "source": "local-ai",
+    "createdAt": "2026-12-19T10:24:30.220Z"
+  },
+  {
     "id": "seed-2",
     "playerName": "Uni Salma",
     "duckName": "Si Marawa Kilat",
@@ -22,41 +58,5 @@
     "rank": 1,
     "source": "local-ai",
     "createdAt": "2026-12-19T03:15:00.000Z"
-  },
-  {
-    "id": "seed-3",
-    "playerName": "Uda Riko",
-    "duckName": "Si Pucuak Angin",
-    "recipe": "Dedak halus, daun kelor, gula aren Minang",
-    "turboName": "Angin Singgalang",
-    "timeMs": 23120,
-    "timeSeconds": 23.12,
-    "rank": 1,
-    "source": "local-ai",
-    "createdAt": "2026-12-19T03:30:00.000Z"
-  },
-  {
-    "id": "seed-4",
-    "playerName": "Mak Buyuang",
-    "duckName": "Si Lado Mudo",
-    "recipe": "Lado hijau muda, beras merah, air embun pagi sawah",
-    "turboName": "Lajang Padeh",
-    "timeMs": 25080,
-    "timeSeconds": 25.08,
-    "rank": 1,
-    "source": "local-ai",
-    "createdAt": "2026-12-19T03:45:00.000Z"
-  },
-  {
-    "id": "seed-5",
-    "playerName": "Bujang Lapuak",
-    "duckName": "Si Balang Sawah",
-    "recipe": "Padi gabah emas, temulawak, kacang hijau rebus",
-    "turboName": "Padi Ameh",
-    "timeMs": 27400,
-    "timeSeconds": 27.4,
-    "rank": 1,
-    "source": "local-ai",
-    "createdAt": "2026-12-19T04:00:00.000Z"
   }
 ]

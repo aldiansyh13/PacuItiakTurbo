@@ -20,6 +20,12 @@
 })(function createGameNamespace(globalScope) {
   'use strict';
 
+  const COURSE_METERS = 1000;
+  const METERS_TO_PX = 14;
+  const GROUND_Y = 635;
+  const CEILING_Y = 68;
+  const PLAYER_SCREEN_X = 250;
+
   const PHASES = Object.freeze({
     LAUNCHING: 'launching',
     THROWING: 'throwing',
@@ -28,96 +34,41 @@
     ELIMINATED: 'eliminated',
   });
 
-  const VALID_TRANSITIONS = Object.freeze({
-    launching: Object.freeze(['throwing']),
-    throwing: Object.freeze(['racing']),
-    racing: Object.freeze(['finished', 'eliminated']),
-    finished: Object.freeze([]),
-    eliminated: Object.freeze([]),
-  });
-
   const CONSTANTS = Object.freeze({
-    RACE_DISTANCE: 800,
-    THROW_DURATION: 0.65,
-    THROW_RELEASE_RATIO: 0.45,
+    COURSE_METERS,
+    RACE_DISTANCE: COURSE_METERS,
+    METERS_TO_PX,
+    GROUND_Y,
+    CEILING_Y,
+    PLAYER_SCREEN_X,
+    THROW_DURATION: 0.26,
     STUN_DURATION: 1.0,
-    STUN_GRACE_DURATION: 0.45,
-    START_ALTITUDE: 215,
-    MAX_ALTITUDE: 420,
+    INVULN_DURATION: 1.6,
+    FLAP_COST: 10,
+    TURBO_COST: 50,
+    SWEET_CENTER: 0.54,
     MAX_DT: 0.05,
-    SWEET_SPOT_MIN: 0.78,
-    SWEET_SPOT_MAX: 0.94,
+    MIN_DT: 0.001,
   });
 
-  const LAUNCH_MULTIPLIERS = Object.freeze({
-    perfect: Object.freeze({ speedMult: 1.25, liftBonus: 34, vyMult: 1.22, distMult: 1.18 }),
-    great: Object.freeze({ speedMult: 1.05, liftBonus: 18, vyMult: 1.06, distMult: 1.06 }),
-    good: Object.freeze({ speedMult: 0.85, liftBonus: 4, vyMult: 0.9, distMult: 0.95 }),
-    weak: Object.freeze({ speedMult: 0.55, liftBonus: -18, vyMult: 0.65, distMult: 0.78 }),
-  });
-
-  const WEATHER_PHYSICS = Object.freeze({
-    cerah: Object.freeze({ headwindFactor: 0.42, gustFactor: 0.25, rainWeight: 0 }),
-    berangin: Object.freeze({ headwindFactor: 0.85, gustFactor: 1.0, rainWeight: 2 }),
-    gerimis: Object.freeze({ headwindFactor: 0.6, gustFactor: 0.55, rainWeight: 18 }),
-    kabut: Object.freeze({ headwindFactor: 0.48, gustFactor: 0.35, rainWeight: 4 }),
-  });
-
-  const DEFAULT_RACE_CONFIG = Object.freeze({
+  const DEFAULT_DUCK_BUILD = Object.freeze({
     duckName: 'Si Kumbang Harau',
     playerName: 'Pajoki Kamu',
-    recipe: 'Dedak padi emas Payakumbuh, jahe merah, dan madu lembah Harau',
-    appearance: {
-      primaryColor: '#1f2937',
-      accentColor: '#eab308',
-      accessory: 'Syal Marawa Tiga Warna',
-    },
-    stats: {
-      launchPower: 7,
-      wingAgility: 6,
-      stamina: 6,
-      windResist: 6,
-    },
-    turboSkill: {
-      name: 'Kilek Lado Payakumbuh',
-      effect: 'speed',
-      description: 'Melejitkan kecepatan terbang seketika di atas pematang sawah.',
-    },
-    weather: {
-      condition: 'cerah',
-      label: 'Cerah Pagi Lembah Harau',
-      windStrength: 3,
-      description: 'Langit biru jernih dengan angin tipis yang ramah untuk sprint lurus.',
-    },
-    rival: {
-      name: 'Si Putiang Beliung',
-      title: 'Juara Bertahan Balai Panjang',
-      stats: {
-        launchPower: 7,
-        wingAgility: 6,
-        stamina: 6,
-        windResist: 6,
-      },
-      turboEffect: 'speed',
-    },
+    recipeText: 'Lado hijau Payakumbuh, jahe merah hangat, dan madu hutan Lembah Harau',
+    primaryColor: '#1f2937',
+    accentColor: '#eab308',
+    launchPower: 7,
+    wingAgility: 6,
+    stamina: 6,
+    windResist: 6,
+    turboSkillName: 'Kilek Lado Payakumbuh',
+    turboEffect: 'speed',
+    weatherName: 'Cerah Pagi Lembah Harau',
+    weatherCondition: 'cerah',
+    weatherWind: 0.25,
+    nemesisName: 'Si Putiang Beliung',
+    nemesisColor: '#9333ea',
   });
-
-  const EXTRA_NPC_TEMPLATES = Object.freeze([
-    {
-      name: 'Si Rimbo Harau',
-      title: 'Penjelajah Ngalau',
-      appearance: { primaryColor: '#065f46', accentColor: '#fbbf24' },
-      stats: { launchPower: 6, wingAgility: 7, stamina: 6, windResist: 6 },
-      turboEffect: 'lift',
-    },
-    {
-      name: 'Si Aia Angek',
-      title: 'Kilat Pematang Sawah',
-      appearance: { primaryColor: '#991b1b', accentColor: '#f59e0b' },
-      stats: { launchPower: 6, wingAgility: 6, stamina: 7, windResist: 6 },
-      turboEffect: 'shield',
-    },
-  ]);
 
   function clamp(value, min, max, fallback) {
     const num = Number(value);
@@ -125,18 +76,61 @@
     return Math.max(min, Math.min(max, num));
   }
 
-  function clampStat(value, fallback = 6) {
-    return Math.round(clamp(value, 3, 10, fallback));
+  /** Clamp each stat integer strictly to 1..10 (fallback 6). */
+  function clampStat(val, fallback = 6) {
+    const n = Math.round(Number(val));
+    return Number.isFinite(n) ? Math.max(1, Math.min(10, n)) : fallback;
   }
 
-  function normalizeStats(raw) {
-    const src = raw && typeof raw === 'object' ? raw : {};
-    return {
+  /** Normalize the 4 AI stat budgets to integers in 1..10 with total sum in [minTotal, maxTotal]. */
+  function normalizeStatsBudget(rawStats, minTotal = 25, maxTotal = 27) {
+    const src = rawStats && typeof rawStats === 'object' ? rawStats : {};
+    const keys = ['launchPower', 'wingAgility', 'stamina', 'windResist'];
+    const safeMin = Math.max(4, Math.min(40, Math.round(Number(minTotal) || 25)));
+    const safeMax = Math.max(safeMin, Math.min(40, Math.round(Number(maxTotal) || 27)));
+    const stats = {
       launchPower: clampStat(src.launchPower, 6),
       wingAgility: clampStat(src.wingAgility, 6),
       stamina: clampStat(src.stamina, 6),
       windResist: clampStat(src.windResist, 6),
     };
+
+    let sum = keys.reduce((acc, k) => acc + stats[k], 0);
+    let cursor = 0;
+
+    while (sum < safeMin) {
+      let bestKey = null;
+      let bestVal = 11;
+      for (let i = 0; i < keys.length; i += 1) {
+        const k = keys[(cursor + i) % keys.length];
+        if (stats[k] < bestVal && stats[k] < 10) {
+          bestVal = stats[k];
+          bestKey = k;
+        }
+      }
+      if (!bestKey) break;
+      stats[bestKey] += 1;
+      sum += 1;
+      cursor = (cursor + 1) % keys.length;
+    }
+
+    while (sum > safeMax) {
+      let bestKey = null;
+      let bestVal = 0;
+      for (let i = 0; i < keys.length; i += 1) {
+        const k = keys[(cursor + i) % keys.length];
+        if (stats[k] > bestVal && stats[k] > 1) {
+          bestVal = stats[k];
+          bestKey = k;
+        }
+      }
+      if (!bestKey) break;
+      stats[bestKey] -= 1;
+      sum -= 1;
+      cursor = (cursor + 1) % keys.length;
+    }
+
+    return stats;
   }
 
   function normalizeTurboEffect(effect) {
@@ -144,19 +138,10 @@
     return lower === 'shield' || lower === 'lift' ? lower : 'speed';
   }
 
-  function normalizeWeather(raw) {
-    const src = raw && typeof raw === 'object' ? raw : {};
-    const condRaw = String(src.condition || 'cerah').trim().toLowerCase();
-    const condition = ['cerah', 'berangin', 'gerimis', 'kabut'].includes(condRaw) ? condRaw : 'cerah';
-    return {
-      condition,
-      label: typeof src.label === 'string' && src.label.trim() ? src.label.trim() : 'Cerah Pagi Lembah Harau',
-      windStrength: clamp(src.windStrength, 1, 10, 3),
-      description: typeof src.description === 'string' ? src.description : '',
-    };
-  }
-
   function createSeededRng(seedInput) {
+    if (seedInput === undefined || seedInput === null) {
+      return Math.random;
+    }
     let state = (Number.isFinite(Number(seedInput)) ? Math.floor(Number(seedInput)) : 20261219) >>> 0;
     if (state === 0) state = 1337;
     return function nextRandom() {
@@ -179,210 +164,432 @@
     return null;
   }
 
-  /**
-   * Compute calibrated gameplay physics parameters from the 4 core duck stats and weather.
-   * Enforces maxFlaps = stamina + 2 and maps launchPower, wingAgility, stamina, and windResist
-   * onto distinct aerodynamic, launch, endurance, and weather-mitigation mechanics.
-   */
-  function computePhysicsProfile(rawStats, rawWeather) {
-    const stats = normalizeStats(rawStats);
-    const weather = normalizeWeather(rawWeather);
-    const cond = WEATHER_PHYSICS[weather.condition] || WEATHER_PHYSICS.cerah;
-
-    const scale = (stat) => (stat - 3) / 7;
-    const lp = scale(stats.launchPower);
-    const wa = scale(stats.wingAgility);
-    const st = scale(stats.stamina);
-    const wr = scale(stats.windResist);
-
-    // Core rule: flap capacity is strictly stamina + 2
-    const maxFlaps = stats.stamina + 2;
-
-    // 1. launchPower: initial throw distance, starting altitude, launch velocity & momentum retention
-    const baseSpeed = 27.0 + lp * 5.2 + wa * 2.2 + st * 1.0;
-    const launchSpeed = 6.0 + lp * 14.0;
-    const launchDistance = 7.0 + lp * 9.0;
-    const launchLift = 170 + lp * 95;
-    const launchVy = 55 + lp * 75;
-    const launchDecayRate = 3.4 - lp * 1.1;
-
-    // 2. wingAgility: flap vertical burst, horizontal speed burst, quick flap recovery & glide efficiency
-    const flapImpulse = 128 + wa * 46;
-    const flapBoostX = 2.5 + wa * 5.0;
-    const flapCooldown = Number((0.24 - wa * 0.12).toFixed(3));
-    const baseGravity = 96 - wa * 24;
-    const glideDrag = 0.14 + wa * 0.44;
-    const maxSinkSpeed = 165 - wa * 55;
-
-    // 3. stamina: maxFlaps, Turbo duration & recharge, Padi recharge bonus & low-stamina fatigue drag
-    const turboDuration = 1.8 + st * 1.6;
-    const turboChargeRate = 8.5 + st * 9.5;
-    const fatiguePenalty = 4.2 - st * 2.8;
-    const padiBonusCharge = 24 + st * 12;
-
-    // 4. windResist: reduces steady headwind, canyon gust turbulence & wet-feather rain weight
-    const windMitigation = 1 - wr * 0.74;
-    const windStability = Number((0.26 + wr * 0.74).toFixed(2));
-    const windPenalty = Math.max(0.25, weather.windStrength * cond.headwindFactor * windMitigation);
-    const windGustAmplitude = weather.windStrength * cond.gustFactor * 4.2 * windMitigation;
-    const windGustSpeed = weather.windStrength * cond.gustFactor * 0.38 * windMitigation;
-    const weatherGravityPenalty = cond.rainWeight * windMitigation;
-    const gravity = baseGravity + weatherGravityPenalty;
-
+  function fallbackGetThrowerHandPos(baseX, baseY, scale = 1, swing = -0.45) {
+    const s = clamp(swing, -1, 1, -0.45);
+    const shoulderX = baseX + (4 + s * 6) * scale;
+    const shoulderY = baseY - 76 * scale;
+    const armAngle = s <= 0 ? 2.35 + (s + 1) * (0.25 - 2.35) : 0.25 + s * (-0.78 - 0.25);
+    const armLen = 48 * scale;
     return {
-      stats,
-      weather,
-      maxFlaps,
-      baseSpeed,
-      launchSpeed,
-      launchDistance,
-      launchLift,
-      launchVy,
-      launchDecayRate,
-      flapImpulse,
-      flapBoostX,
-      flapCooldown,
-      baseGravity,
-      weatherGravityPenalty,
-      gravity,
-      glideDrag,
-      maxSinkSpeed,
-      turboDuration,
-      turboChargeRate,
-      fatiguePenalty,
-      padiBonusCharge,
-      windMitigation,
-      windStability,
-      windPenalty,
-      windGustAmplitude,
-      windGustSpeed,
+      x: shoulderX + Math.cos(armAngle) * armLen,
+      y: shoulderY + Math.sin(armAngle) * armLen,
     };
   }
 
-  /** Classify the captured launch meter ratio [0, 1] into a quality tier. */
-  function classifyLaunchQuality(ratio) {
-    const r = clamp(ratio, 0, 1, 0.5);
-    if (r >= CONSTANTS.SWEET_SPOT_MIN && r <= CONSTANTS.SWEET_SPOT_MAX) return 'perfect';
-    if (r >= 0.6 || r > CONSTANTS.SWEET_SPOT_MAX) return 'great';
-    if (r >= 0.35) return 'good';
-    return 'weak';
+  function deriveWeatherWind(weatherObj, rawBuild) {
+    if (rawBuild && Number.isFinite(Number(rawBuild.weatherWind))) {
+      return clamp(Number(rawBuild.weatherWind), -1, 1, 0.25);
+    }
+    if (weatherObj && Number.isFinite(Number(weatherObj.weatherWind))) {
+      return clamp(Number(weatherObj.weatherWind), -1, 1, 0.25);
+    }
+    const cond = String((weatherObj && weatherObj.condition) || '').trim().toLowerCase();
+    const strength = clamp(weatherObj && weatherObj.windStrength, 1, 10, 3);
+    if (cond === 'berangin') return clamp(-(0.35 + strength * 0.055), -1, 1, -0.65);
+    if (cond === 'gerimis') return clamp(-(0.25 + strength * 0.035), -1, 1, -0.4);
+    if (cond === 'kabut') return 0.1;
+    if (cond === 'cerah') return 0.25;
+    return 0.25;
+  }
+
+  /** Normalize flat skill duckBuild OR nested server/UI raceConfig into one unified build object. */
+  function normalizeDuckBuild(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const statsSrc = src.stats && typeof src.stats === 'object' ? src.stats : src;
+    const turboSrc = src.turboSkill && typeof src.turboSkill === 'object' ? src.turboSkill : {};
+    const appSrc = src.appearance && typeof src.appearance === 'object' ? src.appearance : {};
+    const weatherSrc = src.weather && typeof src.weather === 'object' ? src.weather : {};
+    const rivalSrc = src.rival && typeof src.rival === 'object' ? src.rival : {};
+
+    const weatherCond = String(src.weatherCondition || weatherSrc.condition || 'cerah').trim().toLowerCase();
+
+    return {
+      duckName:
+        (typeof src.duckName === 'string' && src.duckName.trim()) || DEFAULT_DUCK_BUILD.duckName,
+      playerName:
+        (typeof src.playerName === 'string' && src.playerName.trim()) || DEFAULT_DUCK_BUILD.playerName,
+      recipeText:
+        (typeof src.recipeText === 'string' && src.recipeText.trim()) ||
+        (typeof src.recipe === 'string' && src.recipe.trim()) ||
+        DEFAULT_DUCK_BUILD.recipeText,
+      primaryColor: appSrc.primaryColor || src.primaryColor || DEFAULT_DUCK_BUILD.primaryColor,
+      accentColor: appSrc.accentColor || src.accentColor || DEFAULT_DUCK_BUILD.accentColor,
+      launchPower: clampStat(statsSrc.launchPower ?? src.launchPower, DEFAULT_DUCK_BUILD.launchPower),
+      wingAgility: clampStat(statsSrc.wingAgility ?? src.wingAgility, DEFAULT_DUCK_BUILD.wingAgility),
+      stamina: clampStat(statsSrc.stamina ?? src.stamina, DEFAULT_DUCK_BUILD.stamina),
+      windResist: clampStat(statsSrc.windResist ?? src.windResist, DEFAULT_DUCK_BUILD.windResist),
+      turboSkillName:
+        (typeof src.turboSkillName === 'string' && src.turboSkillName.trim()) ||
+        (typeof turboSrc.name === 'string' && turboSrc.name.trim()) ||
+        DEFAULT_DUCK_BUILD.turboSkillName,
+      turboEffect: normalizeTurboEffect(src.turboEffect ?? turboSrc.effect),
+      weatherName:
+        (typeof src.weatherName === 'string' && src.weatherName.trim()) ||
+        (typeof weatherSrc.label === 'string' && weatherSrc.label.trim()) ||
+        DEFAULT_DUCK_BUILD.weatherName,
+      weatherCondition: ['cerah', 'berangin', 'gerimis', 'kabut'].includes(weatherCond) ? weatherCond : 'cerah',
+      weatherWind: deriveWeatherWind(weatherSrc, src),
+      nemesisName:
+        (typeof src.nemesisName === 'string' && src.nemesisName.trim()) ||
+        (typeof rivalSrc.name === 'string' && rivalSrc.name.trim()) ||
+        DEFAULT_DUCK_BUILD.nemesisName,
+      nemesisColor:
+        src.nemesisColor ||
+        (rivalSrc.appearance && rivalSrc.appearance.accentColor) ||
+        DEFAULT_DUCK_BUILD.nemesisColor,
+      nemesisStats:
+        src.nemesisStats && typeof src.nemesisStats === 'object'
+          ? {
+              launchPower: clampStat(src.nemesisStats.launchPower, 7),
+              wingAgility: clampStat(src.nemesisStats.wingAgility, 7),
+              stamina: clampStat(src.nemesisStats.stamina, 6),
+              windResist: clampStat(src.nemesisStats.windResist, 7),
+            }
+          : rivalSrc.stats && typeof rivalSrc.stats === 'object'
+            ? {
+                launchPower: clampStat(rivalSrc.stats.launchPower, 7),
+                wingAgility: clampStat(rivalSrc.stats.wingAgility, 7),
+                stamina: clampStat(rivalSrc.stats.stamina, 6),
+                windResist: clampStat(rivalSrc.stats.windResist, 7),
+              }
+            : null,
+      nemesisTurboEffect: normalizeTurboEffect(src.nemesisTurboEffect ?? rivalSrc.turboEffect ?? 'speed'),
+    };
   }
 
   /**
-   * Core 60 FPS race state machine and physics simulator for Pacu Itiak Turbo.
+   * Balanced computePhysicsProfile(build) deriving gameplay curves from the 4 AI stats
+   * so both player and rivals remain competitive while keeping stat identity clear.
+   */
+  function computePhysicsProfile(buildOrStats, optionalSecondArg) {
+    const raw = buildOrStats && typeof buildOrStats === 'object' ? buildOrStats : {};
+    const statsSrc = raw.stats && typeof raw.stats === 'object' ? raw.stats : raw;
+    const turboSrc = raw.turboSkill && typeof raw.turboSkill === 'object' ? raw.turboSkill : {};
+    const turboEffect = normalizeTurboEffect(
+      raw.turboEffect ?? turboSrc.effect ?? (optionalSecondArg && optionalSecondArg.turboEffect)
+    );
+
+    const launchPower = clampStat(statsSrc.launchPower, 6);
+    const wingAgility = clampStat(statsSrc.wingAgility, 6);
+    const stamina = clampStat(statsSrc.stamina, 6);
+    const windResist = clampStat(statsSrc.windResist, 6);
+
+    const baseCruise = Number((23.5 + wingAgility * 0.75).toFixed(2));
+    const stormResistPct = Math.round(windResist * 10);
+
+    return {
+      // 1. LEMPARAN
+      launchSpeedBase: Number((22 + launchPower * 1.6).toFixed(2)),
+      launchVyBase: 330 + launchPower * 22,
+      launchMomentumSec: Number((0.95 + launchPower * 0.15).toFixed(2)),
+      sweetHalfWidth: Number((0.065 + launchPower * 0.0065).toFixed(3)),
+      perfectTurboBonus: Math.round(12 + launchPower * 1.8),
+      turboDuration: Number((1.55 + launchPower * 0.11).toFixed(2)),
+      turboSpeedAdd: Number(((turboEffect === 'speed' ? 7.2 : 5.0) + launchPower * 0.45).toFixed(2)),
+      chiliTurboGain: Math.round(18 + launchPower * 1.0),
+
+      // 2. SAYAP
+      baseCruise,
+      liftBoost: 205 + wingAgility * 22,
+      gravity: 675 - wingAgility * 23,
+      accelRate: Number((1.9 + wingAgility * 0.25).toFixed(2)),
+
+      // 3. STAMINA (1 -> 3 kepak, ..., 10 -> 12 kepak)
+      maxFlaps: stamina + 2,
+      maxStamina: (stamina + 2) * 10,
+      flapCost: 10,
+      regenRate: Number((1.9 + stamina * 0.28).toFixed(2)),
+      padiRestore: Math.round(20 + stamina * 1.5),
+      updraftStaminaRate: Number((14 + stamina * 0.9).toFixed(1)),
+
+      // 4. ANGIN
+      headwindFactor: Number((8.2 - windResist * 0.62).toFixed(2)),
+      windTurbulence: Math.max(0, 10 - windResist) * 12,
+      tailwindFactor: Number((2.0 + windResist * 0.42).toFixed(2)),
+      updraftLift: -(215 + windResist * 12),
+      updraftSpeed: Number((2.8 + windResist * 0.55).toFixed(2)),
+      stunSpeedKeep: Number((0.40 + windResist * 0.03).toFixed(3)),
+      stormResistPct,
+
+      // Compatibility aliases for UI & stats display
+      stats: { launchPower, wingAgility, stamina, windResist },
+      baseSpeed: baseCruise,
+      windStability: Number((stormResistPct / 100).toFixed(2)),
+    };
+  }
+
+  /**
+   * Core RaceEngine implementing the exact pacu-itiak-physics formulas & 5-phase state machine
+   * while remaining 100% compatible with main.js & server.js contracts.
    */
   class RaceEngine {
-    constructor(options = {}) {
-      this._options = options;
-      this._onPhaseChange = typeof options.onPhaseChange === 'function' ? options.onPhaseChange : null;
-      this._onRaceEnd = typeof options.onRaceEnd === 'function' ? options.onRaceEnd : null;
-      this._onStateUpdate = typeof options.onStateUpdate === 'function' ? options.onStateUpdate : null;
+    constructor(canvasOrOptions, duckBuildArg, callbacksArg) {
+      let opts = {};
+      if (canvasOrOptions && typeof canvasOrOptions.getContext === 'function') {
+        opts = {
+          canvas: canvasOrOptions,
+          duckBuild: duckBuildArg,
+          callbacks: callbacksArg,
+        };
+      } else if (canvasOrOptions && typeof canvasOrOptions === 'object') {
+        opts = canvasOrOptions;
+      }
 
-      this._audio = this._resolveAudio(options.audio);
-      this._renderer = this._resolveRenderer(options.renderer, options.canvas);
+      this.canvas = opts.canvas || null;
+      this.ctx = this.canvas && typeof this.canvas.getContext === 'function' ? this.canvas.getContext('2d') : null;
+      this._renderer = this._resolveRenderer(opts.renderer, this.canvas);
+      this._audio = this._resolveAudio(opts.audio);
 
-      this._rafId = null;
-      this._lastFrameMs = null;
-      this._running = false;
-      this._paused = false;
-      this._destroyed = false;
+      const cbObj = opts.callbacks && typeof opts.callbacks === 'object' ? opts.callbacks : {};
+      this.cb = {
+        onHudUpdate: typeof opts.onHudUpdate === 'function' ? opts.onHudUpdate : cbObj.onHudUpdate,
+        onFinish: typeof opts.onFinish === 'function' ? opts.onFinish : cbObj.onFinish,
+        onLaunchDone: typeof opts.onLaunchDone === 'function' ? opts.onLaunchDone : cbObj.onLaunchDone,
+        onTicker: typeof opts.onTicker === 'function' ? opts.onTicker : cbObj.onTicker,
+      };
+      this._onPhaseChange = typeof opts.onPhaseChange === 'function' ? opts.onPhaseChange : null;
+      this._onStateUpdate = typeof opts.onStateUpdate === 'function' ? opts.onStateUpdate : null;
+      this._onRaceEnd = typeof opts.onRaceEnd === 'function' ? opts.onRaceEnd : null;
 
-      this.raceDistance = Math.max(200, clamp(options.raceDistance, 200, 3000, CONSTANTS.RACE_DISTANCE));
-      this._seed = options.seed ?? 20261219;
+      this._seed = opts.seed !== undefined ? opts.seed : null;
+      this.raceDistance = COURSE_METERS;
+      this.rafId = null;
+      this.lastTs = 0;
+      this.paused = false;
+      this.destroyed = false;
+      this._finishCbTimer = null;
+      this._raceEndedEmitted = false;
+      this._finalTelemetry = null;
 
-      this.reset(options.raceConfig || options.profile || DEFAULT_RACE_CONFIG, { silent: true });
-      if (options.autoStart) {
+      const initialBuild = opts.duckBuild || opts.raceConfig || opts.profile || DEFAULT_DUCK_BUILD;
+      this.duckBuild = normalizeDuckBuild(initialBuild);
+      this.resetState({ silent: true });
+
+      if (opts.autoStart) {
         this.start();
       }
     }
 
     _resolveAudio(audioOption) {
-      const noop = () => {};
-      const fallback = {
-        unlock: noop,
-        playLaunchTick: noop,
-        playThrow: noop,
-        playRaceStart: noop,
-        playFlap: noop,
-        playPickup: noop,
-        playTurbo: noop,
-        playHit: noop,
-        playShieldBlock: noop,
-        playEliminated: noop,
-        playFinish: noop,
-        startBGM: noop,
-        stopBGM: noop,
-      };
-      if (audioOption && typeof audioOption.playThrow === 'function') {
-        return audioOption;
-      }
-      const audioMod = resolveSiblingModule('Audio', './audio.js');
-      if (audioMod && typeof audioMod.createAudioEngine === 'function') {
-        return audioMod.createAudioEngine();
-      }
-      return fallback;
-    }
-
-    _playAudio(method, ...args) {
-      if (this._audio && typeof this._audio[method] === 'function') {
-        this._audio[method](...args);
-      }
+      if (audioOption && typeof audioOption.playFlap === 'function') return audioOption;
+      return resolveSiblingModule('Audio', './audio.js');
     }
 
     _resolveRenderer(rendererOption, canvasOption) {
-      if (rendererOption && typeof rendererOption.render === 'function') return rendererOption;
-      if (!canvasOption) return null;
-      const rendererMod = resolveSiblingModule('Renderer', './renderer.js');
-      if (rendererMod && typeof rendererMod.RaceRenderer === 'function') {
-        return new rendererMod.RaceRenderer(canvasOption);
+      if (rendererOption && (typeof rendererOption.render === 'function' || typeof rendererOption.drawRace === 'function')) {
+        return rendererOption;
+      }
+      const mod = resolveSiblingModule('Renderer', './renderer.js');
+      if (mod && typeof mod.drawRace === 'function') return mod;
+      if (mod && typeof mod.RaceRenderer === 'function' && canvasOption) {
+        return new mod.RaceRenderer(canvasOption);
       }
       return null;
     }
 
-    setRenderer(rendererOrCanvas) {
-      if (!rendererOrCanvas) return;
-      if (typeof rendererOrCanvas.render === 'function') {
-        this._renderer = rendererOrCanvas;
-        return;
+    _getHandPos(baseX, baseY, scale, swing) {
+      const mod = resolveSiblingModule('Renderer', './renderer.js');
+      if (mod && typeof mod.getThrowerHandPos === 'function') {
+        return mod.getThrowerHandPos(baseX, baseY, scale, swing);
       }
-      this._renderer = this._resolveRenderer(null, rendererOrCanvas);
+      return fallbackGetThrowerHandPos(baseX, baseY, scale, swing);
     }
 
-    /** Reset the race cleanly to the initial 'launching' phase. */
-    reset(newConfig = null, opts = {}) {
-      const prevPhase = this.phase || null;
-      if (newConfig && typeof newConfig === 'object') {
-        this._config = this._normalizeRaceConfig(newConfig);
-      } else if (!this._config) {
-        this._config = this._normalizeRaceConfig(DEFAULT_RACE_CONFIG);
+    _playAudio(method, ...args) {
+      const target = this._audio || resolveSiblingModule('Audio', './audio.js');
+      if (target && typeof target[method] === 'function') {
+        target[method](...args);
       }
+    }
 
+    _clearFinishTimer() {
+      if (this._finishCbTimer !== null) {
+        clearTimeout(this._finishCbTimer);
+        this._finishCbTimer = null;
+      }
+    }
+
+    resetState(opts = {}) {
+      const prevPhase = this.phase || null;
+      this._clearFinishTimer();
       this._playAudio('stopBGM');
+
+      const b = this.duckBuild;
+      this.phys = computePhysicsProfile(b);
       this._rng = createSeededRng(this._seed);
       this._raceEndedEmitted = false;
       this._finalTelemetry = null;
-      this._paused = false;
+      this.paused = false;
 
+      this.time = 0;
+      this.raceElapsed = 0;
       this.phase = PHASES.LAUNCHING;
       this.phaseHistory = [PHASES.LAUNCHING];
-      this.animTime = 0;
-      this.phaseTime = 0;
-      this.raceTimeMs = 0;
-      this.cameraX = 0;
-      this.launchMeter = 0.5;
-      this.launchPowerRatio = 0.5;
+      this.launchMeter = 0.2;
+      this.launchDir = 1;
       this.launchQuality = 'good';
-      this.throwProgress = 0;
-      this.weather = { ...this._config.weather };
+      this.launchPowerRatio = 0.2;
+      this.throwTimer = 0;
+      this.launchBoostTimer = 0;
+      this.pendingLaunch = null;
+      this.emptyWarnCooldown = 0;
+      this.eliminated = false;
+      this.shakeTime = 0;
 
-      this.racers = this.initRacers();
-      this.obstacles = this._generateObstacles();
-      this.pickups = this._generatePickups();
+      this.playerThrower = {
+        baseX: 205,
+        baseY: 580,
+        scale: 1.12,
+        shirtColor: '#1c1917',
+        isPlayer: true,
+        swing: -0.45,
+        released: false,
+      };
+
+      const startHand = this._getHandPos(
+        this.playerThrower.baseX,
+        this.playerThrower.baseY,
+        this.playerThrower.scale,
+        this.playerThrower.swing
+      );
+
+      this.player = {
+        distM: 0,
+        screenX: startHand.x,
+        y: startHand.y,
+        vy: 0,
+        speedMps: 0,
+        flapPhase: 0,
+        stamina: this.phys.maxStamina,
+        maxStamina: this.phys.maxStamina,
+        turbo: 0,
+        turboTimer: 0,
+        stunTimer: 0,
+        invulnTimer: 0,
+      };
+
+      const playerTotal = b.launchPower + b.wingAgility + b.stamina + b.windResist;
+      const biruBudget = clamp(playerTotal - 1, 22, 29, 25);
+      const hijauBudget = clamp(playerTotal, 23, 29, 26);
+      const nemesisBudget = clamp(playerTotal, 24, 30, 27);
+
+      const biruStats = normalizeStatsBudget({ launchPower: 7, wingAgility: 7, stamina: 5, windResist: 6 }, biruBudget, biruBudget);
+      const hijauStats = normalizeStatsBudget({ launchPower: 5, wingAgility: 6, stamina: 7, windResist: 8 }, hijauBudget, hijauBudget);
+      const nemesisStats = normalizeStatsBudget(
+        b.nemesisStats || { launchPower: 7, wingAgility: 7, stamina: 6, windResist: 7 },
+        nemesisBudget,
+        nemesisBudget
+      );
+      const nemesisTurbo = b.nemesisTurboEffect || 'speed';
+
+      this.rivals = [
+        {
+          name: 'Si Biru',
+          distM: 0,
+          y: 310,
+          screenX: 160,
+          vy: 0,
+          stats: biruStats,
+          turboEffect: 'speed',
+          phys: computePhysicsProfile({ ...biruStats, turboEffect: 'speed' }),
+          speedMps: 0,
+          paceFactor: 0.925,
+          launchQualityMin: 0.90,
+          launchQualityMax: 1.02,
+          launchBoostTimer: 0,
+          boostCooldown: 9.5,
+          boostCooldownMin: 12.5,
+          boostCooldownSpread: 3.0,
+          boostTimer: 0,
+          finishTimeMs: null,
+          bodyColor: '#b08968',
+          bandColor: '#0284c7',
+          flapPhase: 0.4,
+          phaseSeed: 1.1,
+          isNemesis: false,
+          thrower: { baseX: 184, baseY: 534, scale: 0.96, shirtColor: '#0369a1', swing: -0.4, released: false },
+        },
+        {
+          name: 'Si Hijau',
+          distM: 0,
+          y: 375,
+          screenX: 186,
+          vy: 0,
+          stats: hijauStats,
+          turboEffect: 'lift',
+          phys: computePhysicsProfile({ ...hijauStats, turboEffect: 'lift' }),
+          speedMps: 0,
+          paceFactor: 0.968,
+          launchQualityMin: 0.93,
+          launchQualityMax: 1.05,
+          launchBoostTimer: 0,
+          boostCooldown: 8.8,
+          boostCooldownMin: 11.8,
+          boostCooldownSpread: 3.0,
+          boostTimer: 0,
+          finishTimeMs: null,
+          bodyColor: '#a98467',
+          bandColor: '#16a34a',
+          flapPhase: 1.7,
+          phaseSeed: 2.3,
+          isNemesis: false,
+          thrower: { baseX: 256, baseY: 554, scale: 1.02, shirtColor: '#15803d', swing: -0.35, released: false },
+        },
+        {
+          name: b.nemesisName || 'Si Es Teh Talua',
+          distM: 0,
+          y: 245,
+          screenX: 136,
+          vy: 0,
+          stats: nemesisStats,
+          turboEffect: nemesisTurbo,
+          phys: computePhysicsProfile({ ...nemesisStats, turboEffect: nemesisTurbo }),
+          speedMps: 0,
+          paceFactor: 0.965,
+          launchQualityMin: 0.98,
+          launchQualityMax: 1.09,
+          launchBoostTimer: 0,
+          boostCooldown: 7.8,
+          boostCooldownMin: 11.0,
+          boostCooldownSpread: 2.8,
+          boostTimer: 0,
+          finishTimeMs: null,
+          bodyColor: '#bc8a5f',
+          bandColor: b.nemesisColor || '#9333ea',
+          flapPhase: 2.9,
+          phaseSeed: 3.7,
+          isNemesis: true,
+          thrower: { baseX: 118, baseY: 514, scale: 0.9, shirtColor: b.nemesisColor || '#7c3aed', swing: -0.5, released: false },
+        },
+      ];
+
+      for (const r of this.rivals) {
+        r.speedMps = r.phys.baseCruise;
+        const rh = this._getHandPos(r.thrower.baseX, r.thrower.baseY, r.thrower.scale, r.thrower.swing);
+        r.screenX = rh.x;
+        r.y = rh.y;
+      }
+
+      this.entities = this.generateCourseEntities();
+      this.popups = [];
       this.particles = [];
-      this.feedbackPopups = [];
-      this.screenShakeTimer = 0;
-      this.screenShakeIntensity = 0;
-      this.standings = this._computeStandings();
+      this.gustTimer = 4;
+      this.currentWind = b.weatherWind * 0.6;
+      this.prevRank = 4;
+      this.finalStretchSent = false;
+      this.nemesisOvertaken = false;
+
+      this.telemetry = {
+        maxSpeedKmh: 0,
+        flapsUsed: 0,
+        chilisCollected: 0,
+        padiCollected: 0,
+        updraftsUsed: 0,
+        nearMisses: 0,
+        obstaclesHit: 0,
+        obstaclesDeflected: 0,
+        turboUsed: 0,
+      };
 
       if (!opts.silent && prevPhase && prevPhase !== PHASES.LAUNCHING && this._onPhaseChange) {
         this._onPhaseChange(prevPhase, PHASES.LAUNCHING, this.getSnapshot());
@@ -390,892 +597,807 @@
       return this.getSnapshot();
     }
 
-    _normalizeRaceConfig(raw) {
-      const src = raw && typeof raw === 'object' ? raw : {};
-      const rivalSrc = src.rival && typeof src.rival === 'object' ? src.rival : {};
-      const turboSrc = src.turboSkill && typeof src.turboSkill === 'object' ? src.turboSkill : {};
-      const appSrc = src.appearance && typeof src.appearance === 'object' ? src.appearance : {};
+    reset(newConfig = null, opts = {}) {
+      if (newConfig && typeof newConfig === 'object') {
+        this.duckBuild = normalizeDuckBuild(newConfig);
+      }
+      return this.resetState(opts);
+    }
 
+    generateCourseEntities() {
+      const list = [];
+      const rand = () => this._rng();
+
+      // 1. Main stream: chili, padi, updraft, scarecrow, kite (m = 85..955)
+      let m = 85;
+      while (m < COURSE_METERS - 45) {
+        const roll = rand();
+        if (roll < 0.3) {
+          list.push({ type: 'chili', m, y: 150 + rand() * 340, r: 25, collected: false });
+        } else if (roll < 0.44) {
+          list.push({ type: 'padi', m, y: 175 + rand() * 275, r: 28, collected: false });
+        } else if (roll < 0.62) {
+          list.push({ type: 'updraft', m, y: 360, w: 66, h: 250, usedCooldown: 0 });
+        } else if (roll < 0.81) {
+          list.push({ type: 'scarecrow', m, y: GROUND_Y - 72, hw: 24, hh: 58, nearChecked: false, hitChecked: false });
+        } else {
+          list.push({ type: 'kite', m, y: 135 + rand() * 195, hw: 22, hh: 28, nearChecked: false, hitChecked: false });
+        }
+        m += 38 + rand() * 18;
+      }
+
+      // 2. Guaranteed Golden Padi track every 65-85m (m = 65..945) avoiding obstacle overlap
+      const obstacles = list.filter((it) => it.type === 'scarecrow' || it.type === 'kite');
+      let pm = 65;
+      while (pm < COURSE_METERS - 55) {
+        let py = 200 + rand() * 230;
+        const clash = obstacles.find((obs) => Math.abs(obs.m - pm) < 14 && Math.abs(obs.y - py) < 70);
+        if (clash) {
+          py = clash.y < 280 ? 390 : 175;
+        }
+        list.push({ type: 'padi', m: pm, y: py, r: 28, collected: false });
+        pm += 65 + rand() * 20;
+      }
+
+      list.sort((a, b) => a.m - b.m);
+      return list;
+    }
+
+    _transitionPhase(nextPhase) {
+      const prev = this.phase;
+      if (prev === nextPhase) return;
+      this.phase = nextPhase;
+      this.phaseHistory.push(nextPhase);
+      if (this._onPhaseChange) {
+        this._onPhaseChange(prev, nextPhase, this.getSnapshot());
+      }
+    }
+
+    _nowMs() {
+      if (typeof performance !== 'undefined' && typeof performance.now === 'function') {
+        return performance.now();
+      }
+      return Date.now();
+    }
+
+    start() {
+      if (this.destroyed || this.rafId !== null) return false;
+      this.lastTs = this._nowMs();
+
+      if (typeof globalScope.requestAnimationFrame !== 'function') {
+        return true;
+      }
+
+      const tick = (now) => {
+        if (this.destroyed || this.rafId === null) return;
+        const elapsedSec = (now - this.lastTs) / 1000;
+        this.lastTs = now;
+        const dt = Math.min(0.05, Math.max(0.001, elapsedSec));
+        if (!this.paused) {
+          this.update(dt);
+        }
+        this.render();
+        if (!this.destroyed && this.rafId !== null) {
+          this.rafId = globalScope.requestAnimationFrame(tick);
+        }
+      };
+
+      this.rafId = globalScope.requestAnimationFrame(tick);
+      return true;
+    }
+
+    stop() {
+      if (this.rafId !== null && typeof globalScope.cancelAnimationFrame === 'function') {
+        globalScope.cancelAnimationFrame(this.rafId);
+      }
+      this.rafId = null;
+    }
+
+    pause() {
+      if (this.phase === PHASES.FINISHED || this.phase === PHASES.ELIMINATED) return false;
+      this.paused = true;
+      return true;
+    }
+
+    resume() {
+      this.paused = false;
+      this.lastTs = this._nowMs();
+      return true;
+    }
+
+    destroy() {
+      this.stop();
+      this.destroyed = true;
+      this._clearFinishTimer();
+      this._playAudio('stopBGM');
+    }
+
+    togglePause() {
+      if (this.phase === PHASES.FINISHED || this.phase === PHASES.ELIMINATED) return this.paused;
+      this.paused = !this.paused;
+      if (!this.paused) {
+        this.lastTs = this._nowMs();
+      }
+      return this.paused;
+    }
+
+    addPopup(text, x, y, color = '#fbbf24') {
+      this.popups.push({ text, x, y, color, life: 0.95 });
+    }
+
+    spawnParticles(x, y, count, colors) {
+      const rand = () => this._rng();
+      for (let i = 0; i < count; i += 1) {
+        const ang = rand() * Math.PI * 2;
+        const spd = 40 + rand() * 160;
+        this.particles.push({
+          x,
+          y,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 30,
+          size: 3 + rand() * 4.5,
+          color: colors[i % colors.length],
+          life: 0.55 + rand() * 0.45,
+          maxLife: 1,
+        });
+      }
+    }
+
+    triggerPrimaryAction() {
+      if (this.paused || this.phase === PHASES.FINISHED || this.phase === PHASES.ELIMINATED || this.phase === PHASES.THROWING) {
+        return { ok: false, reason: this.phase, phase: this.phase };
+      }
+
+      if (this.phase === PHASES.LAUNCHING) {
+        const distFromSweet = Math.abs(this.launchMeter - CONSTANTS.SWEET_CENTER);
+        const perfect = distFromSweet <= this.phys.sweetHalfWidth;
+        const good = distFromSweet <= this.phys.sweetHalfWidth + 0.13;
+        const quality = perfect ? 1.15 : good ? 1.0 : 0.84;
+
+        this.launchPowerRatio = this.launchMeter;
+        this.launchQuality = perfect ? 'perfect' : good ? 'good' : 'weak';
+        this.pendingLaunch = { perfect, good, quality, startSwing: this.playerThrower.swing };
+        this.throwTimer = 0;
+        this._playAudio('unlock');
+        this._playAudio('playFlap', Math.floor(this.player.stamina / this.phys.flapCost), this.phys.maxFlaps);
+        this._transitionPhase(PHASES.THROWING);
+        if (this.cb.onLaunchDone) this.cb.onLaunchDone();
+        if (this.cb.onTicker) this.cb.onTicker('HUUP! Para pajoki mengayunkan lengan dan melempar itik ke udara!');
+        return { ok: true, quality: this.launchQuality, ratio: this.launchPowerRatio, phase: this.phase };
+      }
+
+      // Racing phase: blocked while stunned or stamina < flapCost (10)
+      if (this.player.stunTimer > 0) {
+        return { ok: false, reason: 'stunned', stunTimer: this.player.stunTimer };
+      }
+
+      if (this.player.stamina < this.phys.flapCost) {
+        if (this.emptyWarnCooldown <= 0) {
+          this.emptyWarnCooldown = 0.65;
+          this._playAudio('playEmptyStamina');
+          this.addPopup('STAMINA HABIS!', 260, this.player.y - 38, '#f87171');
+          if (this.cb.onTicker) this.cb.onTicker('Stamina habis! Kejar Padi Emas atau Pusaran Angin!');
+        }
+        return { ok: false, reason: 'no_stamina', flapsRemaining: 0 };
+      }
+
+      this.player.vy = -this.phys.liftBoost;
+      this.player.stamina = Math.max(0, this.player.stamina - this.phys.flapCost);
+      this.player.flapPhase += 1.6;
+      this.telemetry.flapsUsed += 1;
+      this._playAudio('playFlap', Math.floor(this.player.stamina / this.phys.flapCost), this.phys.maxFlaps);
       return {
-        duckName: typeof src.duckName === 'string' && src.duckName.trim() ? src.duckName.trim() : DEFAULT_RACE_CONFIG.duckName,
-        playerName:
-          typeof src.playerName === 'string' && src.playerName.trim() ? src.playerName.trim() : DEFAULT_RACE_CONFIG.playerName,
-        recipe: typeof src.recipe === 'string' && src.recipe.trim() ? src.recipe.trim() : DEFAULT_RACE_CONFIG.recipe,
-        appearance: {
-          primaryColor: appSrc.primaryColor || DEFAULT_RACE_CONFIG.appearance.primaryColor,
-          accentColor: appSrc.accentColor || DEFAULT_RACE_CONFIG.appearance.accentColor,
-          accessory: appSrc.accessory || DEFAULT_RACE_CONFIG.appearance.accessory,
-        },
-        stats: normalizeStats(src.stats),
-        turboSkill: {
-          name: turboSrc.name || DEFAULT_RACE_CONFIG.turboSkill.name,
-          effect: normalizeTurboEffect(turboSrc.effect),
-          description: turboSrc.description || DEFAULT_RACE_CONFIG.turboSkill.description,
-        },
-        weather: normalizeWeather(src.weather),
-        rival: {
-          name: rivalSrc.name || DEFAULT_RACE_CONFIG.rival.name,
-          title: rivalSrc.title || DEFAULT_RACE_CONFIG.rival.title,
-          stats: normalizeStats(rivalSrc.stats || src.stats),
-          turboEffect: normalizeTurboEffect(rivalSrc.turboEffect),
-        },
+        ok: true,
+        flapsRemaining: Math.floor(this.player.stamina / this.phys.flapCost),
+        maxFlaps: this.phys.maxFlaps,
       };
     }
 
-    /** Initialize all 4 ducks and their 4 pajoki on the start platform. */
-    initRacers() {
-      const cfg = this._config;
-      const entries = [
+    handlePrimaryInput() {
+      return this.triggerPrimaryAction();
+    }
+
+    triggerLaunch() {
+      if (this.phase !== PHASES.LAUNCHING) {
+        return { ok: false, reason: 'invalid_phase', phase: this.phase };
+      }
+      return this.triggerPrimaryAction();
+    }
+
+    flap() {
+      if (this.phase !== PHASES.RACING) {
+        return { ok: false, reason: this.phase, phase: this.phase };
+      }
+      return this.triggerPrimaryAction();
+    }
+
+    triggerTurbo() {
+      if (this.paused || this.phase !== PHASES.RACING) return false;
+      if (this.player.stunTimer > 0 || this.player.turbo < CONSTANTS.TURBO_COST || this.player.turboTimer > 0) {
+        return false;
+      }
+
+      this.player.turboTimer = this.phys.turboDuration;
+      this.player.turbo = Math.max(0, this.player.turbo - CONSTANTS.TURBO_COST);
+      this.telemetry.turboUsed += 1;
+      this.shakeTime = 0.22;
+
+      const skill = this.duckBuild.turboSkillName || 'TURBO!';
+      this.addPopup(`🔥 ${skill.toUpperCase()}!`, 320, this.player.y - 60, '#fb923c');
+      this.spawnParticles(240, this.player.y, 20, ['#dc2626', '#f97316', '#facc15']);
+      this._playAudio('playTurbo', this.duckBuild.turboEffect);
+      if (this.cb.onTicker) this.cb.onTicker(`ONDAAI! ${this.duckBuild.duckName} meledak dengan ${skill}!`);
+      return true;
+    }
+
+    activateTurbo() {
+      if (this.paused || this.phase !== PHASES.RACING) {
+        return { ok: false, reason: this.phase, phase: this.phase };
+      }
+      if (this.player.stunTimer > 0) {
+        return { ok: false, reason: 'stunned', stunTimer: this.player.stunTimer };
+      }
+      if (this.player.turboTimer > 0) {
+        return { ok: false, reason: 'already_active' };
+      }
+      if (this.player.turbo < CONSTANTS.TURBO_COST) {
+        return { ok: false, reason: 'charging', turboCharge: Math.round(this.player.turbo) };
+      }
+      const ok = this.triggerTurbo();
+      return { ok, effect: this.duckBuild.turboEffect, turboUsed: this.telemetry.turboUsed };
+    }
+
+    getPlayerRank() {
+      if (this.eliminated || this.phase === PHASES.ELIMINATED) return 4;
+      let rank = 1;
+      for (const r of this.rivals) {
+        if (r.distM > this.player.distM) rank += 1;
+      }
+      return rank;
+    }
+
+    step(rawDt) {
+      const n = Number(rawDt);
+      if (!Number.isFinite(n) || n <= 0 || this.paused || this.destroyed) {
+        return this.getSnapshot();
+      }
+      const dt = Math.min(0.05, Math.max(0.001, n));
+      this.update(dt);
+      return this.getSnapshot();
+    }
+
+    update(rawDt) {
+      const dt = Math.min(0.05, Math.max(0.001, Number(rawDt) || 0.016));
+      if (this.paused || this.destroyed) return;
+
+      this.time += dt;
+      if (this.shakeTime > 0) this.shakeTime = Math.max(0, this.shakeTime - dt);
+      if (this.emptyWarnCooldown > 0) this.emptyWarnCooldown = Math.max(0, this.emptyWarnCooldown - dt);
+
+      // Update knocked-out obstacles, particles, and popups
+      for (const item of this.entities) {
+        if (!item.knockedOut) continue;
+        item.kx += item.kvx * dt;
+        item.ky += item.kvy * dt;
+        item.kvy += 680 * dt;
+        item.krot += 11 * dt;
+      }
+      this.particles = this.particles.filter((p) => {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vy += 180 * dt;
+        p.life -= dt;
+        return p.life > 0;
+      });
+      this.popups = this.popups.filter((pop) => {
+        pop.y -= 36 * dt;
+        pop.life -= dt;
+        return pop.life > 0;
+      });
+
+      if (this.phase === PHASES.LAUNCHING) {
+        this.launchMeter += this.launchDir * dt * 1.45;
+        if (this.launchMeter >= 1) {
+          this.launchMeter = 1;
+          this.launchDir = -1;
+        } else if (this.launchMeter <= 0) {
+          this.launchMeter = 0;
+          this.launchDir = 1;
+        }
+
+        this.playerThrower.swing = -0.85 + this.launchMeter * 0.75;
+        const pHand = this._getHandPos(
+          this.playerThrower.baseX,
+          this.playerThrower.baseY,
+          this.playerThrower.scale,
+          this.playerThrower.swing
+        );
+        this.player.screenX = pHand.x;
+        this.player.y = pHand.y;
+        this.player.flapPhase += dt * 4;
+
+        for (const r of this.rivals) {
+          r.thrower.swing = -0.45 + Math.sin(this.time * 3.2 + r.phaseSeed) * 0.25;
+          const rHand = this._getHandPos(r.thrower.baseX, r.thrower.baseY, r.thrower.scale, r.thrower.swing);
+          r.screenX = rHand.x;
+          r.y = rHand.y;
+          r.flapPhase += dt * 4;
+        }
+
+        this.emitHud();
+        return;
+      }
+
+      if (this.phase === PHASES.THROWING) {
+        this.throwTimer = Math.min(1, this.throwTimer + dt / 0.26);
+        const eased = 1 - Math.pow(1 - this.throwTimer, 3);
+        const startSwing = (this.pendingLaunch && this.pendingLaunch.startSwing) ?? -0.5;
+        this.playerThrower.swing = startSwing + (1.0 - startSwing) * eased;
+
+        const pHand = this._getHandPos(
+          this.playerThrower.baseX,
+          this.playerThrower.baseY,
+          this.playerThrower.scale,
+          this.playerThrower.swing
+        );
+        this.player.screenX = pHand.x;
+        this.player.y = pHand.y;
+        this.player.flapPhase += dt * 12;
+
+        for (const r of this.rivals) {
+          r.thrower.swing = -0.45 + (1.0 - -0.45) * eased;
+          const rHand = this._getHandPos(r.thrower.baseX, r.thrower.baseY, r.thrower.scale, r.thrower.swing);
+          r.screenX = rHand.x;
+          r.y = rHand.y;
+          r.flapPhase += dt * 12;
+        }
+
+        if (this.throwTimer >= 1) {
+          const { perfect, good, quality } = this.pendingLaunch;
+          this.playerThrower.released = true;
+          this.player.distM = 0;
+          this.player.screenX = PLAYER_SCREEN_X;
+          this.player.speedMps = this.phys.launchSpeedBase * quality;
+          this.player.vy = -this.phys.launchVyBase * quality;
+          this.launchBoostTimer = this.phys.launchMomentumSec * (perfect ? 1.15 : 0.9);
+
+          for (const r of this.rivals) {
+            r.thrower.released = true;
+            r.distM = (r.screenX - PLAYER_SCREEN_X) / METERS_TO_PX;
+            const rQual = r.launchQualityMin + this._rng() * (r.launchQualityMax - r.launchQualityMin);
+            r.speedMps = r.phys.launchSpeedBase * rQual;
+            r.launchBoostTimer = r.phys.launchMomentumSec * (rQual >= 1.08 ? 1.05 : 0.9);
+            r.vy = -(r.phys.launchVyBase * Math.min(1.06, rQual));
+          }
+
+          if (perfect) {
+            this.player.turbo = this.phys.perfectTurboBonus;
+            this.addPopup(`LEMPARAN SEMPURNA! +${this.phys.perfectTurboBonus}% TURBO`, 320, this.player.y - 50, '#fde047');
+            this.spawnParticles(250, this.player.y, 18, ['#fbbf24', '#ef4444', '#fef3c7']);
+            if (this.cb.onTicker) this.cb.onTicker('Mantap! Lemparan zona emas melesatkan itikmu, sanak!');
+          } else {
+            this.addPopup(good ? 'LEMPARAN BAGUS!' : 'AYO KEJAR!', 300, this.player.y - 46, '#fef3c7');
+            if (this.cb.onTicker) this.cb.onTicker('Itik sudah dilempar ke udara! Jaga ketinggian & kejar cabai!');
+          }
+
+          this._transitionPhase(PHASES.RACING);
+          this._playAudio('playLaunch', perfect);
+          this._playAudio('playQuack');
+          this._playAudio('startBGM');
+        }
+        this.emitHud();
+        return;
+      }
+
+      if (this.phase === PHASES.FINISHED) {
+        this.player.flapPhase += dt * 5;
+        return;
+      }
+
+      if (this.phase === PHASES.ELIMINATED) {
+        for (const r of this.rivals) {
+          r.distM += r.speedMps * dt;
+          r.flapPhase += dt * 10;
+        }
+        return;
+      }
+
+      // Phase: RACING
+      this.raceElapsed += dt;
+      const b = this.duckBuild;
+      const phys = this.phys;
+      const p = this.player;
+
+      if (p.stunTimer > 0) p.stunTimer = Math.max(0, p.stunTimer - dt);
+      if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
+      if (this.launchBoostTimer > 0) this.launchBoostTimer = Math.max(0, this.launchBoostTimer - dt);
+
+      // Dynamic wind
+      this.gustTimer -= dt;
+      if (this.gustTimer <= 0) {
+        this.gustTimer = 3.8 + this._rng() * 3.2;
+        const rawWind = b.weatherWind * 0.75 + (this._rng() - 0.5) * 0.7;
+        this.currentWind = Math.max(-1, Math.min(1, rawWind));
+      }
+
+      // Passive stamina regeneration
+      p.stamina = Math.min(p.maxStamina, p.stamina + phys.regenRate * dt);
+
+      // Horizontal physics
+      const windEffect =
+        this.currentWind < 0 ? this.currentWind * phys.headwindFactor : this.currentWind * phys.tailwindFactor;
+
+      let targetSpeed = phys.baseCruise + windEffect;
+      if (p.turboTimer > 0) {
+        p.turboTimer = Math.max(0, p.turboTimer - dt);
+        targetSpeed += phys.turboSpeedAdd;
+        if (b.turboEffect === 'lift') {
+          p.vy -= 260 * dt;
+        }
+        if (this._rng() < 0.65) {
+          const liftColors = b.turboEffect === 'lift' ? ['#38bdf8', '#fde047'] : ['#ef4444', '#facc15'];
+          this.particles.push({
+            x: 205,
+            y: p.y + (this._rng() - 0.5) * 16,
+            vx: -140 - this._rng() * 80,
+            vy: (this._rng() - 0.5) * 40,
+            size: 4 + this._rng() * 4,
+            color: this._rng() < 0.5 ? liftColors[0] : liftColors[1],
+            life: 0.35,
+            maxLife: 0.35,
+          });
+        }
+      }
+      if (p.stunTimer > 0) {
+        targetSpeed *= phys.stunSpeedKeep;
+      }
+
+      const dragLerp = this.launchBoostTimer > 0 && p.speedMps > targetSpeed ? 1.15 : phys.accelRate;
+      p.speedMps += (targetSpeed - p.speedMps) * Math.min(1, dt * dragLerp);
+      p.distM += p.speedMps * dt;
+
+      const kmh = Math.round(p.speedMps * 3.8);
+      if (kmh > this.telemetry.maxSpeedKmh) this.telemetry.maxSpeedKmh = kmh;
+
+      // Vertical physics (Y-down pixels)
+      const headwindPush = this.currentWind < -0.2 ? Math.abs(this.currentWind) * phys.windTurbulence : 0;
+      p.vy += (phys.gravity + headwindPush) * dt;
+      p.y += p.vy * dt;
+
+      if (p.y < CEILING_Y) {
+        p.y = CEILING_Y;
+        p.vy = Math.max(0, p.vy);
+      }
+      if (p.y >= GROUND_Y - 18) {
+        if (this.raceElapsed > 0.35) {
+          this.eliminatePlayer();
+          return;
+        }
+        p.y = GROUND_Y - 18;
+        p.vy = -180;
+      }
+
+      p.flapPhase += dt * (p.vy < 0 ? 15 : 5);
+
+      // Update 3 Stat-Driven Rival AI Ducks (physics, wind parity, tactical turbo & subtle rubber-banding)
+      for (const r of this.rivals) {
+        if (r.launchBoostTimer > 0) {
+          r.launchBoostTimer = Math.max(0, r.launchBoostTimer - dt);
+        }
+        if (r.boostTimer > 0) {
+          r.boostTimer = Math.max(0, r.boostTimer - dt);
+        } else {
+          r.boostCooldown -= dt;
+          if (r.boostCooldown <= 0) {
+            r.boostTimer = r.phys.turboDuration;
+            r.boostCooldown = r.boostCooldownMin + this._rng() * r.boostCooldownSpread;
+          }
+        }
+        const rWindEffect =
+          this.currentWind < 0 ? this.currentWind * r.phys.headwindFactor : this.currentWind * r.phys.tailwindFactor;
+        const boostBonus = r.boostTimer > 0 ? r.phys.turboSpeedAdd * 0.80 : 0;
+        const gap = p.distM - r.distM;
+        const rubber = gap > 0 ? Math.min(2.0, gap * 0.03) : Math.max(-1.2, gap * 0.02);
+        const wave = Math.sin(this.time * 2.1 + r.phaseSeed) * 1.1;
+        const rTargetSpeed = (r.phys.baseCruise + rWindEffect) * r.paceFactor + boostBonus + rubber + wave;
+        const rDragLerp = r.launchBoostTimer > 0 && r.speedMps > rTargetSpeed ? 1.15 : r.phys.accelRate;
+        r.speedMps = Math.max(12, r.speedMps + (rTargetSpeed - r.speedMps) * Math.min(1, dt * rDragLerp));
+        r.distM += r.speedMps * dt;
+        if (r.finishTimeMs === null && r.distM >= COURSE_METERS) {
+          r.finishTimeMs = Math.round(this.raceElapsed * 1000);
+        }
+        const targetY = 230 + Math.sin(this.time * 1.8 + r.phaseSeed * 2) * 115;
+        r.vy += (targetY - r.y) * 5.2 * dt;
+        r.vy *= Math.pow(0.18, dt);
+        r.y += r.vy * dt;
+        r.flapPhase += dt * (r.boostTimer > 0 ? 15 : 10);
+      }
+
+      // Check entities & collisions
+      this.handleEntities(dt);
+
+      // Ticker events
+      const nemesis = this.rivals[2];
+      if (!this.nemesisOvertaken && this.raceElapsed > 3 && p.distM > nemesis.distM + 8) {
+        this.nemesisOvertaken = true;
+        if (this.cb.onTicker) this.cb.onTicker(`ONDAAI! ${nemesis.name} disalip telak! Biar tahu rasa!`);
+      } else {
+        const rank = this.getPlayerRank();
+        if (rank < this.prevRank && this.raceElapsed > 2.5) {
+          if (this.cb.onTicker) {
+            this.cb.onTicker(rank === 1 ? 'MENYALIP! Kamu sekarang memimpin di posisi #1!' : `Mantap! Naik ke posisi #${rank}!`);
+          }
+        }
+        this.prevRank = rank;
+      }
+
+      if (!this.finalStretchSent && p.distM >= COURSE_METERS - 200) {
+        this.finalStretchSent = true;
+        if (this.cb.onTicker) this.cb.onTicker('200m TERAKHIR! Gerbang Marawa sudah di depan mata!');
+      }
+
+      this.emitHud();
+
+      if (p.distM >= COURSE_METERS) {
+        this.finishRace();
+      }
+    }
+
+    handleEntities(dt) {
+      const p = this.player;
+      const b = this.duckBuild;
+      const shieldActive = p.turboTimer > 0 && b.turboEffect === 'shield';
+
+      for (const item of this.entities) {
+        if (item.collected) continue;
+        if (item.usedCooldown > 0) item.usedCooldown = Math.max(0, item.usedCooldown - dt);
+
+        const dxPx = (item.m - p.distM) * METERS_TO_PX;
+        const dyPx = item.y - p.y;
+
+        if (item.type === 'chili' || item.type === 'padi') {
+          if (Math.hypot(dxPx, dyPx) < item.r + 24) {
+            item.collected = true;
+            if (item.type === 'chili') {
+              p.turbo = Math.min(100, p.turbo + this.phys.chiliTurboGain);
+              p.speedMps += 1.2;
+              this.telemetry.chilisCollected += 1;
+              this.addPopup('+CABAI TURBO!', 260, p.y - 38, '#f87171');
+              this.spawnParticles(250, p.y, 10, ['#ef4444', '#fbbf24']);
+              this._playAudio('playChili');
+            } else {
+              p.stamina = Math.min(p.maxStamina, p.stamina + this.phys.padiRestore);
+              this.telemetry.padiCollected += 1;
+              const gainFlaps = (this.phys.padiRestore / this.phys.flapCost).toFixed(1).replace(/\.0$/, '');
+              this.addPopup(`+${gainFlaps} KEPAK!`, 260, p.y - 38, '#4ade80');
+              this.spawnParticles(250, p.y, 10, ['#facc15', '#4ade80']);
+              this._playAudio('playPadi');
+            }
+          }
+          continue;
+        }
+
+        if (item.type === 'updraft') {
+          if (Math.abs(dxPx) < item.w * 0.55 && Math.abs(dyPx) < item.h * 0.5) {
+            p.vy = Math.min(p.vy, this.phys.updraftLift);
+            p.stamina = Math.min(p.maxStamina, p.stamina + this.phys.updraftStaminaRate * dt);
+            p.speedMps += this.phys.updraftSpeed * dt;
+            if (item.usedCooldown <= 0) {
+              item.usedCooldown = 1.4;
+              this.telemetry.updraftsUsed += 1;
+              this.addPopup('ARUS ANGIN +', 260, p.y - 38, '#7dd3fc');
+              this._playAudio('playUpdraft');
+            }
+          }
+          continue;
+        }
+
+        // Obstacles: scarecrow / kite
+        if (!item.hitChecked && Math.abs(dxPx) < item.hw + 20 && Math.abs(dyPx) < item.hh + 14) {
+          item.hitChecked = true;
+          item.nearChecked = true;
+
+          if (shieldActive) {
+            item.knockedOut = true;
+            item.kx = 250 + dxPx;
+            item.ky = item.y;
+            item.kvx = 520;
+            item.kvy = -340;
+            item.krot = 0;
+            this.telemetry.obstaclesDeflected += 1;
+            this.addPopup('MENTAL! TAMENG!', 275, p.y - 44, '#fde047');
+            this.spawnParticles(260, p.y, 16, ['#fbbf24', '#fef3c7', '#f59e0b']);
+            this._playAudio('playShieldBlock');
+            continue;
+          }
+
+          if (p.invulnTimer > 0) {
+            this.addPopup('KEBAL!', 265, p.y - 40, '#fde047');
+            this.spawnParticles(260, p.y, 12, ['#fbbf24', '#fef3c7']);
+            continue;
+          }
+
+          this.telemetry.obstaclesHit += 1;
+          p.stunTimer = 1.0;
+          p.invulnTimer = 1.6;
+          p.speedMps *= this.phys.stunSpeedKeep;
+          p.vy = -45;
+          this.shakeTime = 0.35;
+          this.addPopup('BONK! STUN 1s!', 265, p.y - 42, '#f87171');
+          this.spawnParticles(250, p.y, 12, ['#ef4444', '#fef3c7']);
+          this._playAudio('playBonk');
+          if (this.cb.onTicker) this.cb.onTicker('Aduh! Kena stun 1 detik—awas jatuh ke sawah!');
+        } else if (!item.nearChecked && !item.hitChecked && dxPx < -28 && dxPx > -75 && Math.abs(dyPx) < item.hh + 56) {
+          item.nearChecked = true;
+          this.telemetry.nearMisses += 1;
+          p.turbo = Math.min(100, p.turbo + 12);
+          this.addPopup('NYARIS! +12 TURBO', 265, p.y - 42, '#fde047');
+          this._playAudio('playNearMiss');
+        }
+      }
+    }
+
+    eliminatePlayer() {
+      if (this._raceEndedEmitted) return;
+      const p = this.player;
+      this.eliminated = true;
+      p.y = GROUND_Y - 16;
+      p.vy = 0;
+      p.speedMps = 0;
+      p.stunTimer = 2.0;
+      p.turboTimer = 0;
+      this.shakeTime = 0.45;
+
+      this.spawnParticles(250, GROUND_Y - 10, 26, ['#78350f', '#a16207', '#4d7c0f', '#fef3c7']);
+      this.addPopup('TERELIMINASI! JATUH KE SAWAH!', 310, GROUND_Y - 68, '#ef4444');
+      this._playAudio('stopBGM');
+      this._playAudio('playEliminated');
+      if (this.cb.onTicker) {
+        this.cb.onTicker(`WADUH SANAK! ${this.duckBuild.duckName} jatuh ke sawah — TERELIMINASI!`);
+      }
+
+      this._transitionPhase(PHASES.ELIMINATED);
+      this._emitEndTelemetry(1100);
+    }
+
+    finishRace() {
+      if (this._raceEndedEmitted) return;
+      const rank = this.getPlayerRank();
+      const won = rank === 1;
+      this.player.distM = COURSE_METERS;
+      this.spawnParticles(280, this.player.y, 35, ['#fbbf24', '#ef4444', '#4ade80', '#38bdf8']);
+      this._playAudio('stopBGM');
+      this._playAudio('playFinish', won);
+
+      this._transitionPhase(PHASES.FINISHED);
+      this._emitEndTelemetry(900);
+    }
+
+    _emitEndTelemetry(onFinishDelayMs) {
+      this._raceEndedEmitted = true;
+      const telemetry = this._computeTelemetrySnapshot();
+      this._finalTelemetry = telemetry;
+      this.emitHud();
+
+      if (this._onRaceEnd) {
+        this._onRaceEnd(this.buildTelemetry());
+      }
+      if (this.cb.onFinish) {
+        this._clearFinishTimer();
+        this._finishCbTimer = setTimeout(() => {
+          this._finishCbTimer = null;
+          if (!this.destroyed) {
+            this.cb.onFinish(this.buildTelemetry());
+          }
+        }, onFinishDelayMs);
+      }
+    }
+
+    _computeStandings() {
+      const pDist = Math.min(COURSE_METERS, Math.round(this.player.distM));
+      const all = [
         {
           slot: 0,
           id: 'player',
           isPlayer: true,
           isRival: false,
-          pajokiLabel: 'PAJOKI KAMU',
-          duckName: cfg.duckName,
-          appearance: { ...cfg.appearance },
-          stats: cfg.stats,
-          turboName: cfg.turboSkill.name,
-          turboEffect: cfg.turboSkill.effect,
+          duckName: this.duckBuild.duckName,
+          distM: this.player.distM,
+          distance: pDist,
+          status: this.eliminated ? 'eliminated' : this.phase === PHASES.FINISHED ? 'finished' : 'racing',
+          finishTimeMs: this.phase === PHASES.FINISHED ? Math.round(this.raceElapsed * 1000) : null,
         },
-        {
-          slot: 1,
-          id: 'rival',
+        ...this.rivals.map((r, idx) => ({
+          slot: idx + 1,
+          id: r.isNemesis ? 'rival' : `npc-${idx + 1}`,
           isPlayer: false,
-          isRival: true,
-          pajokiLabel: 'PAJOKI RIVAL',
-          duckName: cfg.rival.name,
-          appearance: { primaryColor: '#1e3a8a', accentColor: '#ef4444' },
-          stats: cfg.rival.stats,
-          turboName: 'Jurus Rival',
-          turboEffect: cfg.rival.turboEffect,
-        },
-        {
-          slot: 2,
-          id: 'npc-1',
-          isPlayer: false,
-          isRival: false,
-          pajokiLabel: 'PAJOKI 3',
-          duckName: EXTRA_NPC_TEMPLATES[0].name,
-          appearance: { ...EXTRA_NPC_TEMPLATES[0].appearance },
-          stats: EXTRA_NPC_TEMPLATES[0].stats,
-          turboName: 'Angin Ngalau',
-          turboEffect: EXTRA_NPC_TEMPLATES[0].turboEffect,
-        },
-        {
-          slot: 3,
-          id: 'npc-2',
-          isPlayer: false,
-          isRival: false,
-          pajokiLabel: 'PAJOKI 4',
-          duckName: EXTRA_NPC_TEMPLATES[1].name,
-          appearance: { ...EXTRA_NPC_TEMPLATES[1].appearance },
-          stats: EXTRA_NPC_TEMPLATES[1].stats,
-          turboName: 'Benteng Sawah',
-          turboEffect: EXTRA_NPC_TEMPLATES[1].turboEffect,
-        },
+          isRival: Boolean(r.isNemesis),
+          duckName: r.name,
+          distM: r.distM,
+          distance: Math.min(COURSE_METERS, Math.max(0, Math.round(r.distM))),
+          status: r.distM >= COURSE_METERS ? 'finished' : 'racing',
+          finishTimeMs: r.finishTimeMs !== null && r.finishTimeMs !== undefined ? r.finishTimeMs : null,
+        })),
       ];
 
-      return entries.map((entry) => {
-        const profile = computePhysicsProfile(entry.stats, this.weather);
-        return {
-          ...entry,
-          profile,
-          x: -2.2 + entry.slot * 0.7,
-          altitude: 42,
-          vx: 0,
-          vy: 0,
-          flapBoostVx: 0,
-          launchBoostVx: 0,
-          flapsRemaining: profile.maxFlaps,
-          maxFlaps: profile.maxFlaps,
-          flapsUsed: 0,
-          turboCharge: 100,
-          turboActive: false,
-          turboTimer: 0,
-          turboUsed: 0,
-          stunTimer: 0,
-          stunGraceTimer: 0,
-          flapAnimTimer: 0,
-          flapCooldownTimer: 0,
-          updraftBoostTimer: 0,
-          currentWindGust: 0,
-          obstaclesHit: 0,
-          obstaclesDeflected: 0,
-          padiCollected: 0,
-          updraftsUsed: 0,
-          status: 'ready',
-          rank: entry.slot + 1,
-          finishTimeMs: null,
-          aiCooldown: 0.4 + entry.slot * 0.15,
-        };
-      });
-    }
-
-    _generateObstacles() {
-      const obstacles = [];
-      for (let x = 95; x <= this.raceDistance - 45; x += 68) {
-        const jitter = (this._rng() - 0.5) * 16;
-        const idx = obstacles.length;
-        const isKite = idx % 3 === 0 ? true : idx % 3 === 1 ? false : this._rng() > 0.45;
-        const altitude = isKite ? 215 + Math.round(this._rng() * 110) : 72 + Math.round(this._rng() * 48);
-        obstacles.push({
-          id: `obs-${idx}`,
-          type: isKite ? 'kite' : 'scarecrow',
-          x: Math.round(x + jitter),
-          altitude,
-          topAltitude: isKite ? altitude + 28 : altitude + 26,
-          hitHalfWidth: isKite ? 2.1 : 2.0,
-          hitHalfHeight: isKite ? 28 : 34,
-          deflected: false,
-          triggeredBy: new Set(),
-        });
-      }
-      return obstacles;
-    }
-
-    _generatePickups() {
-      const pickups = [];
-      const updraftThreshold = this.weather && this.weather.condition === 'kabut' ? 0.5 : 0.65;
-      const obstacles = Array.isArray(this.obstacles) ? this.obstacles : [];
-      const isNearObstacle = (px) => obstacles.some((obs) => Math.abs(obs.x - px) < 14);
-
-      for (let x = 80; x <= this.raceDistance - 60; x += 72) {
-        let px = Math.round(x + (this._rng() - 0.5) * 14);
-        if (isNearObstacle(px)) {
-          const nearObs = obstacles.find((obs) => Math.abs(obs.x - px) < 14);
-          if (nearObs) {
-            const candidateRight = Math.min(this.raceDistance - 45, nearObs.x + 18);
-            const candidateLeft = Math.max(65, nearObs.x - 18);
-            px = !isNearObstacle(candidateRight) ? candidateRight : candidateLeft;
-          }
-        }
-
-        const isUpdraft = this._rng() > updraftThreshold;
-        pickups.push({
-          id: `pck-${pickups.length}`,
-          type: isUpdraft ? 'updraft' : 'padi',
-          x: px,
-          altitude: isUpdraft ? 135 : 135 + Math.round(this._rng() * 155),
-          baseAltitude: isUpdraft ? 25 : undefined,
-          topAltitude: isUpdraft ? 245 : undefined,
-          collected: false,
-          usedByPlayer: false,
-          triggeredBy: new Set(),
-        });
-      }
-      return pickups;
-    }
-
-    /** Validate and apply a phase transition according to VALID_TRANSITIONS. */
-    setPhase(nextPhase, meta = {}) {
-      const allowed = VALID_TRANSITIONS[this.phase] || [];
-      if (!allowed.includes(nextPhase)) {
-        return false;
-      }
-
-      const prevPhase = this.phase;
-      this.phase = nextPhase;
-      this.phaseTime = 0;
-      this.phaseHistory.push(nextPhase);
-
-      if (meta && typeof meta.launchQuality === 'string') {
-        this.launchQuality = meta.launchQuality;
-      }
-      if (meta && Number.isFinite(meta.launchPowerRatio)) {
-        this.launchPowerRatio = clamp(meta.launchPowerRatio, 0, 1, 0.5);
-      }
-
-      if (this._onPhaseChange) {
-        this._onPhaseChange(prevPhase, nextPhase, this.getSnapshot());
-      }
-      return true;
-    }
-
-    /** Capture the launch meter during 'launching' and begin the 'throwing' animation. */
-    triggerLaunch() {
-      if (this.phase !== PHASES.LAUNCHING) {
-        return { ok: false, reason: 'invalid_phase', phase: this.phase };
-      }
-
-      const ratio = clamp(this.launchMeter, 0, 1, 0.5);
-      const quality = classifyLaunchQuality(ratio);
-      this.throwProgress = 0;
-      this._playAudio('unlock');
-      this._playAudio('playThrow', quality);
-
-      const changed = this.setPhase(PHASES.THROWING, {
-        launchQuality: quality,
-        launchPowerRatio: ratio,
-      });
-
-      return { ok: changed, quality, ratio, phase: this.phase };
-    }
-
-    /** Perform one wing flap during 'racing' if not stunned and flaps remain. */
-    flap() {
-      if (this.phase !== PHASES.RACING) {
-        return { ok: false, reason: this.phase, phase: this.phase };
-      }
-      const player = this.getPlayer();
-      if (!player || player.status !== 'racing') {
-        return { ok: false, reason: 'not_racing', phase: this.phase };
-      }
-      if (player.stunTimer > 0) {
-        return { ok: false, reason: 'stunned', stunTimer: player.stunTimer };
-      }
-      if (player.flapCooldownTimer > 0) {
-        return { ok: false, reason: 'cooldown', cooldown: player.flapCooldownTimer };
-      }
-      const freeLiftFlap = player.turboActive && player.turboEffect === 'lift';
-      if (player.flapsRemaining <= 0 && !freeLiftFlap) {
-        return { ok: false, reason: 'no_stamina', flapsRemaining: 0 };
-      }
-
-      this._applyFlapToRacer(player);
-      this._playAudio('playFlap', player.flapsRemaining, player.maxFlaps);
-
-      return {
-        ok: true,
-        flapsRemaining: player.flapsRemaining,
-        maxFlaps: player.maxFlaps,
-      };
-    }
-
-    /** Activate the duck's AI-crafted Turbo skill during 'racing'. */
-    activateTurbo() {
-      if (this.phase !== PHASES.RACING) {
-        return { ok: false, reason: this.phase, phase: this.phase };
-      }
-      const player = this.getPlayer();
-      if (!player || player.status !== 'racing') {
-        return { ok: false, reason: 'not_racing', phase: this.phase };
-      }
-      if (player.stunTimer > 0) {
-        return { ok: false, reason: 'stunned', stunTimer: player.stunTimer };
-      }
-      if (player.turboActive) {
-        return { ok: false, reason: 'already_active' };
-      }
-      if (player.turboCharge < 100) {
-        return { ok: false, reason: 'charging', turboCharge: player.turboCharge };
-      }
-
-      this._activateTurboForRacer(player);
-      this._playAudio('playTurbo', player.turboEffect);
-      return { ok: true, effect: player.turboEffect, turboUsed: player.turboUsed };
-    }
-
-    /** Convenience input router for Space/Click/Touch primary button. */
-    handlePrimaryInput() {
-      if (this.phase === PHASES.LAUNCHING) return this.triggerLaunch();
-      if (this.phase === PHASES.RACING) return this.flap();
-      return { ok: false, reason: this.phase, phase: this.phase };
-    }
-
-    _applyFlapToRacer(racer) {
-      if (!(racer.turboActive && racer.turboEffect === 'lift')) {
-        racer.flapsRemaining = Math.max(0, racer.flapsRemaining - 1);
-      }
-      racer.flapsUsed += 1;
-      racer.vy = Math.max(racer.vy * 0.35 + racer.profile.flapImpulse, racer.profile.flapImpulse * 0.9);
-      racer.flapBoostVx = Math.min(16, racer.flapBoostVx + racer.profile.flapBoostX);
-      racer.flapAnimTimer = 0.28;
-      racer.flapCooldownTimer = racer.profile.flapCooldown;
-      this._spawnParticles(racer.x - 0.8, racer.altitude - 4, 4, '#fef3c7', 3.5, 0.42);
-    }
-
-    _activateTurboForRacer(racer) {
-      racer.turboActive = true;
-      racer.turboTimer = racer.profile.turboDuration;
-      racer.turboCharge = 0;
-      racer.turboUsed += 1;
-
-      if (racer.turboEffect === 'speed') {
-        racer.flapBoostVx = Math.min(16, racer.flapBoostVx + 6.5);
-        this._spawnParticles(racer.x - 1, racer.altitude, 12, '#ef4444', 5, 0.58);
-        if (racer.isPlayer) {
-          this._spawnFeedback('TURBO KILAT!', racer.x, racer.altitude + 28, '#f97316');
-        }
-      } else if (racer.turboEffect === 'shield') {
-        this._spawnParticles(racer.x, racer.altitude, 12, '#fde047', 4.8, 0.6);
-        if (racer.isPlayer) {
-          this._spawnFeedback('TAMENG MARAWA!', racer.x, racer.altitude + 28, '#fde047');
-        }
-      } else if (racer.turboEffect === 'lift') {
-        racer.vy = Math.max(racer.vy, 185);
-        racer.flapsRemaining = Math.min(racer.maxFlaps, racer.flapsRemaining + 1);
-        this._spawnParticles(racer.x, racer.altitude - 6, 12, '#38bdf8', 4.6, 0.6);
-        if (racer.isPlayer) {
-          this._spawnFeedback('SAYAP TERBANG! +1 KEPAK', racer.x, racer.altitude + 28, '#38bdf8');
-        }
-      }
-    }
-
-    _spawnFeedback(text, x, altitude, color = '#fde047') {
-      this.feedbackPopups.push({
-        text: String(text || ''),
-        x,
-        altitude,
-        color,
-        life: 0.95,
-        maxLife: 0.95,
-      });
-      if (this.feedbackPopups.length > 16) {
-        this.feedbackPopups.splice(0, this.feedbackPopups.length - 16);
-      }
-    }
-
-    _triggerScreenShake(duration, intensity) {
-      this.screenShakeTimer = Math.max(this.screenShakeTimer, duration);
-      this.screenShakeIntensity = Math.max(this.screenShakeIntensity, intensity);
-    }
-
-    _spawnParticles(x, altitude, count, color, size, life) {
-      for (let i = 0; i < count; i += 1) {
-        this.particles.push({
-          x: x + (this._rng() - 0.5) * 2.4,
-          altitude: Math.max(2, altitude + (this._rng() - 0.5) * 22),
-          vx: (this._rng() - 0.5) * 9,
-          vy: (this._rng() - 0.2) * 55,
-          color,
-          size,
-          life,
-          maxLife: life,
-          screenSpace: false,
-        });
-      }
-      if (this.particles.length > 140) {
-        this.particles.splice(0, this.particles.length - 140);
-      }
-    }
-
-    /** Advance simulation by rawDt seconds (clamped to MAX_DT). */
-    step(rawDt) {
-      const dt = Math.min(Math.max(0, Number(rawDt) || 0), CONSTANTS.MAX_DT);
-      if (dt <= 0 || this._paused || this._destroyed) {
-        return this.getSnapshot();
-      }
-
-      this.animTime += dt;
-      this.phaseTime += dt;
-      this.screenShakeTimer = Math.max(0, this.screenShakeTimer - dt);
-      if (this.screenShakeTimer <= 0) {
-        this.screenShakeIntensity = 0;
-      }
-      this._updateParticles(dt);
-      this._updateFeedbackPopups(dt);
-
-      if (this.phase === PHASES.LAUNCHING) {
-        this._stepLaunching();
-      } else if (this.phase === PHASES.THROWING) {
-        this._stepThrowing(dt);
-      } else if (this.phase === PHASES.RACING) {
-        this._stepRacing(dt);
-      } else {
-        this._stepPostRace(dt);
-      }
-
-      if (this._onStateUpdate) {
-        this._onStateUpdate(this.getSnapshot());
-      }
-      return this.getSnapshot();
-    }
-
-    update(rawDt) {
-      return this.step(rawDt);
-    }
-
-    _updateParticles(dt) {
-      for (let i = this.particles.length - 1; i >= 0; i -= 1) {
-        const p = this.particles[i];
-        p.life -= dt;
-        if (p.life <= 0) {
-          this.particles.splice(i, 1);
-          continue;
-        }
-        p.x += p.vx * dt;
-        p.altitude = Math.max(0, p.altitude + p.vy * dt);
-        p.vy -= 90 * dt;
-      }
-    }
-
-    _updateFeedbackPopups(dt) {
-      for (let i = this.feedbackPopups.length - 1; i >= 0; i -= 1) {
-        const pop = this.feedbackPopups[i];
-        pop.life -= dt;
-        if (pop.life <= 0) {
-          this.feedbackPopups.splice(i, 1);
-          continue;
-        }
-        pop.altitude += 26 * dt;
-      }
-    }
-
-    _stepLaunching() {
-      const period = 1.35;
-      const cycle = (this.phaseTime % period) / period;
-      this.launchMeter = cycle < 0.5 ? cycle * 2 : 2 - cycle * 2;
-      this.cameraX = 0;
-    }
-
-    _stepThrowing() {
-      const progress = clamp(this.phaseTime / CONSTANTS.THROW_DURATION, 0, 1, 0);
-      this.throwProgress = progress;
-
-      const mult = LAUNCH_MULTIPLIERS[this.launchQuality] || LAUNCH_MULTIPLIERS.good;
-      const release = CONSTANTS.THROW_RELEASE_RATIO;
-
-      for (const racer of this.racers) {
-        if (progress < release) {
-          racer.x = -2.2 + racer.slot * 0.7;
-          racer.altitude = 42;
-        } else {
-          const arcT = (progress - release) / (1 - release);
-          const eased = 1 - Math.pow(1 - arcT, 2);
-          const rawTargetAlt = racer.isPlayer
-            ? racer.profile.launchLift + mult.liftBonus
-            : racer.profile.launchLift + (racer.isRival ? 14 : 4);
-          const targetAlt = clamp(rawTargetAlt, 80, CONSTANTS.MAX_ALTITUDE, CONSTANTS.START_ALTITUDE);
-          const targetX = racer.isPlayer
-            ? racer.profile.launchDistance * mult.distMult
-            : racer.profile.launchDistance * (racer.isRival ? 1.02 : 0.92);
-          racer.x = targetX * eased;
-          racer.altitude = 42 + (targetAlt - 42) * eased;
-        }
-      }
-
-      const player = this.getPlayer();
-      if (player && progress >= release) {
-        this.cameraX = Math.max(0, player.x - 10);
-      }
-
-      if (this.phaseTime >= CONSTANTS.THROW_DURATION) {
-        this._beginRacingFromThrow();
-      }
-    }
-
-    _beginRacingFromThrow() {
-      const mult = LAUNCH_MULTIPLIERS[this.launchQuality] || LAUNCH_MULTIPLIERS.good;
-
-      for (const racer of this.racers) {
-        racer.status = 'racing';
-        if (racer.isPlayer) {
-          racer.launchBoostVx = racer.profile.launchSpeed * mult.speedMult;
-          racer.vy = racer.profile.launchVy * mult.vyMult;
-        } else {
-          const npcFactor = racer.isRival ? 0.95 : 0.85;
-          racer.launchBoostVx = racer.profile.launchSpeed * npcFactor;
-          racer.vy = racer.profile.launchVy * npcFactor;
-        }
-        racer.vx = racer.profile.baseSpeed + racer.launchBoostVx;
-      }
-
-      this.setPhase(PHASES.RACING);
-      this._playAudio('playRaceStart');
-      this._playAudio('startBGM');
-    }
-
-    _stepRacing(dt) {
-      const prevRaceTimeMs = this.raceTimeMs;
-      this.raceTimeMs += dt * 1000;
-
-      for (const racer of this.racers) {
-        if (racer.status !== 'racing') continue;
-
-        if (!racer.isPlayer) {
-          this._runAiDecision(racer, dt);
-        }
-
-        this._advanceRacerPhysics(racer, dt, prevRaceTimeMs);
-        if (racer.isPlayer && racer.status === 'eliminated') {
-          this._handlePlayerEliminated(racer);
-          return;
-        }
-      }
-
-      this.standings = this._computeStandings();
-      const player = this.getPlayer();
-      if (player) {
-        this.cameraX = clamp(player.x - 16, 0, Math.max(0, this.raceDistance - 40), 0);
-        if (player.status === 'finished') {
-          this._handlePlayerFinished(player);
-        }
-      }
-    }
-
-    _stepPostRace(dt) {
-      for (const racer of this.racers) {
-        if (racer.status !== 'racing') continue;
-        if (!racer.isPlayer) {
-          this._runAiDecision(racer, dt);
-        }
-        this._advanceRacerPhysics(racer, dt, this.raceTimeMs);
-      }
-      this.standings = this._computeStandings();
-    }
-
-    _runAiDecision(racer, dt) {
-      racer.aiCooldown = Math.max(0, racer.aiCooldown - dt);
-      if (racer.stunTimer > 0) return;
-
-      const upcomingObs = this.obstacles.find(
-        (obs) => obs.x > racer.x && obs.x - racer.x < 24 && Math.abs(obs.altitude - racer.altitude) < 38
-      );
-      const targetAlt = racer.isRival ? 185 : 165;
-      const lowAlt = (racer.altitude < targetAlt && racer.vy < 45) || racer.altitude < 110;
-      const shouldDodge = Boolean(upcomingObs && upcomingObs.altitude < racer.altitude + 24 && racer.altitude < 300);
-
-      if ((lowAlt || shouldDodge) && racer.flapsRemaining > 0 && racer.flapCooldownTimer <= 0 && racer.aiCooldown <= 0) {
-        this._applyFlapToRacer(racer);
-        racer.aiCooldown = Math.max(racer.profile.flapCooldown, racer.isRival ? 0.45 : 0.6);
-      }
-
-      if (!racer.turboActive && racer.turboCharge >= 100 && racer.x > this.raceDistance * 0.35) {
-        this._activateTurboForRacer(racer);
-      }
-    }
-
-    _advanceRacerPhysics(racer, dt, prevRaceTimeMs) {
-      racer.stunTimer = Math.max(0, racer.stunTimer - dt);
-      racer.stunGraceTimer = Math.max(0, racer.stunGraceTimer - dt);
-      racer.flapAnimTimer = Math.max(0, racer.flapAnimTimer - dt);
-      racer.flapCooldownTimer = Math.max(0, racer.flapCooldownTimer - dt);
-      racer.updraftBoostTimer = Math.max(0, racer.updraftBoostTimer - dt);
-
-      if (racer.turboActive) {
-        racer.turboTimer -= dt;
-        if (racer.turboTimer <= 0) {
-          racer.turboActive = false;
-          racer.turboTimer = 0;
-        } else if (racer.isPlayer && Math.floor(this.animTime * 30) !== Math.floor((this.animTime - dt) * 30)) {
-          const trailColor =
-            racer.turboEffect === 'shield' ? '#fde047' : racer.turboEffect === 'lift' ? '#38bdf8' : '#f97316';
-          this._spawnParticles(racer.x - 1.2, racer.altitude, 1, trailColor, 3.6, 0.35);
-        }
-      } else {
-        racer.turboCharge = Math.min(100, racer.turboCharge + racer.profile.turboChargeRate * dt);
-      }
-
-      racer.launchBoostVx = Math.max(0, racer.launchBoostVx - racer.profile.launchDecayRate * dt);
-      racer.flapBoostVx = Math.max(0, racer.flapBoostVx - 5.2 * dt);
-
-      // Deterministic canyon wind gust modulated by windResist and Turbo
-      const gustWave = Math.sin(this.animTime * 2.3 + racer.x * 0.045 + racer.slot * 0.9);
-      let effectiveWindPenalty = racer.profile.windPenalty;
-      let gustDragX = Math.max(0, gustWave) * racer.profile.windGustSpeed;
-      let gustForceY = Math.cos(this.animTime * 2.9 + racer.x * 0.03) * racer.profile.windGustAmplitude;
-      if (racer.turboActive && racer.turboEffect === 'shield') {
-        gustDragX = 0;
-        gustForceY = 0;
-      } else if (racer.turboActive && racer.turboEffect === 'speed') {
-        effectiveWindPenalty *= 0.5;
-        gustDragX *= 0.5;
-      }
-      racer.currentWindGust = gustDragX;
-
-      const fatigue = racer.flapsRemaining <= 0 && !racer.turboActive ? racer.profile.fatiguePenalty : 0;
-
-      let speed =
-        racer.profile.baseSpeed +
-        racer.launchBoostVx +
-        racer.flapBoostVx -
-        effectiveWindPenalty -
-        gustDragX -
-        fatigue;
-      if (racer.turboActive) {
-        const mult = racer.turboEffect === 'speed' ? 1.42 : racer.turboEffect === 'lift' ? 1.16 : 1.12;
-        speed *= mult;
-      }
-      if (racer.stunTimer > 0) {
-        speed *= 0.28;
-      }
-      racer.vx = Math.max(6, speed);
-
-      let gravity = racer.profile.gravity;
-      let liftAccel = 0;
-      if (racer.turboActive && racer.turboEffect === 'lift') {
-        gravity *= 0.32;
-        liftAccel += 65;
-      }
-      if (racer.updraftBoostTimer > 0) {
-        gravity *= 0.5;
-        liftAccel += 38;
-      }
-      let nextVy = racer.vy - gravity * dt + liftAccel * dt + gustForceY * dt;
-      if (nextVy < 0) {
-        nextVy += -nextVy * racer.profile.glideDrag * dt;
-      }
-      racer.vy = clamp(nextVy, -racer.profile.maxSinkSpeed, 340, 0);
-
-      const prevX = racer.x;
-      racer.x += racer.vx * dt;
-      racer.altitude += racer.vy * dt;
-
-      if (racer.altitude > CONSTANTS.MAX_ALTITUDE) {
-        racer.altitude = CONSTANTS.MAX_ALTITUDE;
-        racer.vy = Math.min(0, racer.vy);
-      }
-
-      this._checkPickupsForRacer(racer, prevX);
-      this._checkObstaclesForRacer(racer, prevX);
-
-      if (racer.altitude <= 0) {
-        racer.altitude = 0;
-        racer.vy = 0;
-        racer.vx = 0;
-        racer.stunTimer = 0;
-        racer.turboActive = false;
-        racer.turboTimer = 0;
-        racer.updraftBoostTimer = 0;
-        racer.status = 'eliminated';
-        racer.rank = 4;
-        this._spawnParticles(racer.x, 6, 14, '#78716c', 5, 0.7);
-        if (racer.isPlayer) {
-          this._triggerScreenShake(0.4, 9);
-          this._spawnFeedback('JATUH KE SAWAH!', racer.x, 42, '#ef4444');
-        }
-        return;
-      }
-
-      if (racer.x >= this.raceDistance) {
-        const over = racer.x - this.raceDistance;
-        const stepDist = Math.max(0.0001, racer.x - prevX);
-        const frac = 1 - clamp(over / stepDist, 0, 1, 0);
-        const exactTimeMs = Math.round(prevRaceTimeMs + (this.raceTimeMs - prevRaceTimeMs) * frac);
-        racer.x = this.raceDistance;
-        racer.status = 'finished';
-        racer.finishTimeMs = Math.max(1, exactTimeMs);
-      }
-    }
-
-    _checkPickupsForRacer(racer, prevX = racer.x) {
-      const segMin = Math.min(prevX, racer.x);
-      const segMax = Math.max(prevX, racer.x);
-
-      for (const item of this.pickups) {
-        if (!item || item.collected) continue;
-        if (!item.triggeredBy) item.triggeredBy = new Set();
-        if (item.triggeredBy.has(racer.id)) continue;
-
-        const halfW = item.type === 'updraft' ? 3.0 : 2.6;
-        const hitX = item.x >= segMin - halfW && item.x <= segMax + halfW;
-        if (!hitX) continue;
-
-        let hitY = false;
-        if (item.type === 'updraft') {
-          const baseAlt = Number.isFinite(item.baseAltitude) ? item.baseAltitude : item.altitude - 70;
-          const topAlt = Number.isFinite(item.topAltitude) ? item.topAltitude : item.altitude + 70;
-          hitY = racer.altitude >= baseAlt && racer.altitude <= topAlt;
-        } else {
-          hitY = Math.abs(racer.altitude - item.altitude) <= 40;
-        }
-
-        if (!hitY) continue;
-
-        item.triggeredBy.add(racer.id);
-        if (item.type === 'updraft') {
-          racer.vy = Math.max(racer.vy + 145, 195);
-          racer.updraftBoostTimer = 0.55;
-          racer.flapsRemaining = Math.min(racer.maxFlaps, racer.flapsRemaining + 1);
-          racer.turboCharge = Math.min(100, racer.turboCharge + 10);
-          racer.updraftsUsed += 1;
-          if (racer.isPlayer) {
-            item.usedByPlayer = true;
-            this._playAudio('playPickup', 'updraft');
-            this._spawnParticles(item.x, racer.altitude, 8, '#bae6fd', 4, 0.5);
-            this._spawnFeedback('UPDRAFT! +1 KEPAK', item.x, racer.altitude + 28, '#38bdf8');
-          }
-        } else {
-          racer.flapsRemaining = Math.min(racer.maxFlaps, racer.flapsRemaining + 2);
-          racer.turboCharge = Math.min(100, racer.turboCharge + racer.profile.padiBonusCharge);
-          racer.flapBoostVx = Math.min(16, racer.flapBoostVx + 2.2);
-          racer.padiCollected += 1;
-          if (racer.isPlayer) {
-            item.collected = true;
-            this._playAudio('playPickup', 'padi');
-            this._spawnParticles(item.x, item.altitude, 10, '#facc15', 4.2, 0.55);
-            this._spawnFeedback('+2 KEPAK • PADI EMAS', item.x, item.altitude + 24, '#facc15');
-          }
-        }
-      }
-    }
-
-    _checkObstaclesForRacer(racer, prevX = racer.x) {
-      if (racer.stunTimer > 0 || racer.stunGraceTimer > 0) return;
-
-      const segMin = Math.min(prevX, racer.x);
-      const segMax = Math.max(prevX, racer.x);
-
-      for (const obs of this.obstacles) {
-        if (!obs || obs.deflected) continue;
-        if (!obs.triggeredBy) obs.triggeredBy = new Set();
-        if (obs.triggeredBy.has(racer.id)) continue;
-
-        const halfW = Number.isFinite(obs.hitHalfWidth) ? obs.hitHalfWidth : 2.0;
-        const hitX = obs.x >= segMin - halfW && obs.x <= segMax + halfW;
-        if (!hitX) continue;
-
-        let hitY = false;
-        if (obs.type === 'scarecrow') {
-          const topAlt = Number.isFinite(obs.topAltitude) ? obs.topAltitude : obs.altitude + (obs.hitHalfHeight || 30);
-          hitY = racer.altitude <= topAlt;
-        } else {
-          const halfH = Number.isFinite(obs.hitHalfHeight) ? obs.hitHalfHeight : 28;
-          hitY = Math.abs(racer.altitude - obs.altitude) <= halfH;
-        }
-
-        if (!hitY) continue;
-
-        obs.triggeredBy.add(racer.id);
-        if (racer.turboActive && racer.turboEffect === 'shield') {
-          obs.deflected = true;
-          racer.obstaclesDeflected += 1;
-          racer.flapBoostVx = Math.min(16, racer.flapBoostVx + 3.5);
-          racer.vx = Math.min(60, racer.vx + 3.5);
-          this._spawnParticles(racer.x, racer.altitude, 12, '#fde047', 4.5, 0.55);
-          if (racer.isPlayer) {
-            this._playAudio('playShieldBlock');
-            this._spawnFeedback('TAMENG MENEPIS!', racer.x, racer.altitude + 28, '#fde047');
-          }
-          return;
-        }
-
-        racer.stunTimer = CONSTANTS.STUN_DURATION;
-        racer.stunGraceTimer = CONSTANTS.STUN_DURATION + CONSTANTS.STUN_GRACE_DURATION;
-        racer.obstaclesHit += 1;
-        racer.flapBoostVx = 0;
-        racer.vx = Math.max(6, racer.vx * 0.28);
-        racer.vy = Math.min(racer.vy, -35);
-        this._spawnParticles(racer.x, racer.altitude + 14, 10, '#ef4444', 4.2, 0.65);
-        if (racer.isPlayer) {
-          this._playAudio('playHit');
-          this._triggerScreenShake(0.32, 7);
-          this._spawnFeedback('STUN 1.0s!', racer.x, racer.altitude + 30, '#ef4444');
-        }
-        return;
-      }
-    }
-
-    _handlePlayerEliminated(player) {
-      this.standings = this._computeStandings();
-      player.rank = 4;
-      this._playAudio('stopBGM');
-      this._playAudio('playEliminated');
-      this.setPhase(PHASES.ELIMINATED);
-      this._emitRaceEndOnce();
-    }
-
-    _handlePlayerFinished(player) {
-      this.raceTimeMs = player.finishTimeMs || this.raceTimeMs;
-      this._playAudio('stopBGM');
-      this._playAudio('playFinish', player.rank);
-      this._spawnParticles(player.x, player.altitude + 20, 24, '#eab308', 5, 1.1);
-      this._spawnParticles(player.x, player.altitude + 20, 18, '#dc2626', 5, 1.1);
-      this.setPhase(PHASES.FINISHED);
-      this._emitRaceEndOnce();
-    }
-
-    _emitRaceEndOnce() {
-      if (this._raceEndedEmitted) return;
-      this._raceEndedEmitted = true;
-      const snapshot = this._computeTelemetrySnapshot();
-      this._finalTelemetry = snapshot;
-      if (this._onRaceEnd) {
-        this._onRaceEnd(this.buildTelemetry());
-      }
-    }
-
-    _computeStandings() {
-      const sorted = [...this.racers].sort((a, b) => {
+      all.sort((a, b) => {
         if (a.status === 'eliminated' && b.status !== 'eliminated') return 1;
         if (b.status === 'eliminated' && a.status !== 'eliminated') return -1;
         if (a.status === 'finished' && b.status === 'finished') {
-          return (a.finishTimeMs || Infinity) - (b.finishTimeMs || Infinity);
+          if (a.finishTimeMs !== null && b.finishTimeMs !== null && a.finishTimeMs !== b.finishTimeMs) {
+            return a.finishTimeMs - b.finishTimeMs;
+          }
         }
-        if (a.status === 'finished') return -1;
-        if (b.status === 'finished') return 1;
-        if (b.x !== a.x) return b.x - a.x;
+        if (b.distM !== a.distM) return b.distM - a.distM;
         return a.slot - b.slot;
       });
 
-      sorted.forEach((racer, idx) => {
-        racer.rank = racer.status === 'eliminated' ? 4 : idx + 1;
-      });
-
-      return sorted.map((racer) => ({
-        slot: racer.slot,
-        id: racer.id,
-        isPlayer: racer.isPlayer,
-        isRival: racer.isRival,
-        duckName: racer.duckName,
-        rank: racer.rank,
-        status: racer.status,
-        distance: Math.round(racer.x),
-        finishTimeMs: racer.finishTimeMs,
+      return all.map((row, idx) => ({
+        slot: row.slot,
+        id: row.id,
+        isPlayer: row.isPlayer,
+        isRival: row.isRival,
+        duckName: row.duckName,
+        rank: row.status === 'eliminated' ? 4 : idx + 1,
+        status: row.status,
+        distance: row.distance,
+        finishTimeMs: row.finishTimeMs,
       }));
     }
 
-    getPlayer() {
-      return this.racers.find((r) => r.isPlayer) || this.racers[0] || null;
-    }
+    _computeTelemetrySnapshot() {
+      const p = this.player;
+      const b = this.duckBuild;
+      const isEliminated = Boolean(this.eliminated || this.phase === PHASES.ELIMINATED);
+      const rank = isEliminated ? 4 : this.getPlayerRank();
+      const won = !isEliminated && rank === 1;
+      const distM = isEliminated ? Math.min(COURSE_METERS, Math.round(p.distM)) : COURSE_METERS;
+      const finishTimeSec = Number(this.raceElapsed.toFixed(1));
+      const timeMs = Math.round(this.raceElapsed * 1000);
+      const timeSeconds = Number(this.raceElapsed.toFixed(2));
+      const standings = this._computeStandings();
 
-    getState() {
       return {
-        phase: this.phase,
-        phaseHistory: [...this.phaseHistory],
-        animTime: this.animTime,
-        phaseTime: this.phaseTime,
-        raceTimeMs: Math.round(this.raceTimeMs),
-        raceDistance: this.raceDistance,
-        cameraX: this.cameraX,
-        launchMeter: this.launchMeter,
-        launchPowerRatio: this.launchPowerRatio,
+        // Skill contract fields
+        duckName: b.duckName,
+        recipeText: b.recipeText,
+        turboSkillName: b.turboSkillName,
+        weatherName: b.weatherName,
+        position: rank,
+        totalRacers: 4,
+        distanceM: distM,
+        finishTimeSec,
+        maxSpeedKmh: this.telemetry.maxSpeedKmh,
+        chilisCollected: this.telemetry.chilisCollected,
+        padiCollected: this.telemetry.padiCollected,
+        updraftsUsed: this.telemetry.updraftsUsed,
+        nearMisses: this.telemetry.nearMisses,
+        obstaclesHit: this.telemetry.obstaclesHit,
+        obstaclesDeflected: this.telemetry.obstaclesDeflected,
+        turboUsed: this.telemetry.turboUsed,
+        eliminated: isEliminated,
+        won,
+
+        // Server / UI compatibility fields
+        playerName: b.playerName,
+        recipe: b.recipeText,
+        turboName: b.turboSkillName,
+        status: isEliminated ? 'eliminated' : 'finished',
+        rank,
+        timeMs,
+        timeSeconds,
+        distance: distM,
+        raceDistance: COURSE_METERS,
+        flapsUsed: this.telemetry.flapsUsed,
+        maxFlaps: this.phys.maxFlaps,
         launchQuality: this.launchQuality,
-        throwProgress: this.throwProgress,
-        weather: this.weather,
-        racers: this.racers,
-        obstacles: this.obstacles,
-        pickups: this.pickups,
-        particles: this.particles,
-        feedbackPopups: this.feedbackPopups,
-        screenShakeTimer: this.screenShakeTimer,
-        screenShakeIntensity: this.screenShakeIntensity,
-        standings: this.standings,
+        launchPowerRatio: Number(this.launchPowerRatio.toFixed(3)),
+        weather: b.weatherName,
+        rivalName: b.nemesisName,
+        standings,
       };
     }
 
-    getSnapshot() {
-      const player = this.getPlayer();
-      return {
-        phase: this.phase,
-        phaseHistory: [...this.phaseHistory],
-        raceTimeMs: Math.round(this.raceTimeMs),
-        raceDistance: this.raceDistance,
-        launchMeter: this.launchMeter,
-        launchQuality: this.launchQuality,
-        throwProgress: this.throwProgress,
-        rank: player ? player.rank : 1,
-        distance: player ? Math.round(player.x) : 0,
-        altitude: player ? Math.round(player.altitude) : 0,
-        flapsRemaining: player ? player.flapsRemaining : 0,
-        maxFlaps: player ? player.maxFlaps : 0,
-        turboCharge: player ? Math.round(player.turboCharge) : 0,
-        turboActive: player ? player.turboActive : false,
-        turboTimer: player ? Number(player.turboTimer.toFixed(2)) : 0,
-        turboEffect: player ? player.turboEffect : 'speed',
-        updraftActive: player ? player.updraftBoostTimer > 0 : false,
-        stunTimer: player ? player.stunTimer : 0,
-        obstaclesDeflected: player ? player.obstaclesDeflected : 0,
-        speed: player ? Number(player.vx.toFixed(1)) : 0,
-        flapCooldown: player ? Number(player.flapCooldownTimer.toFixed(2)) : 0,
-        stats: player ? { ...player.stats } : null,
-        status: player ? player.status : 'ready',
-        standings: this.standings,
-      };
-    }
-
-    /** Build end-of-race telemetry matching POST /api/komentator & /api/leaderboard contracts. */
     buildTelemetry() {
       if (this._finalTelemetry) {
         return {
@@ -1286,100 +1408,115 @@
       return this._computeTelemetrySnapshot();
     }
 
-    _computeTelemetrySnapshot() {
-      const player = this.getPlayer();
-      const rival = this.racers.find((r) => r.isRival);
-      const isEliminated = this.phase === PHASES.ELIMINATED || (player && player.status === 'eliminated');
-      const finalTimeMs = isEliminated
-        ? Math.round(this.raceTimeMs)
-        : Math.round((player && player.finishTimeMs) || this.raceTimeMs);
-
+    getSnapshot() {
+      const p = this.player;
+      const flapsLeft = Math.floor(p.stamina / this.phys.flapCost);
+      const distM = Math.min(COURSE_METERS, Math.max(0, Math.round(p.distM)));
+      const altitudeM = Math.max(0, Math.round((GROUND_Y - p.y) / METERS_TO_PX));
       return {
-        duckName: player ? player.duckName : this._config.duckName,
-        playerName: this._config.playerName,
-        recipe: this._config.recipe,
-        turboName: player ? player.turboName : this._config.turboSkill.name,
-        status: isEliminated ? 'eliminated' : 'finished',
-        eliminated: Boolean(isEliminated),
-        rank: isEliminated ? 4 : player ? player.rank : 1,
-        timeMs: finalTimeMs,
-        timeSeconds: Number((finalTimeMs / 1000).toFixed(2)),
-        distance: player ? Math.round(player.x) : 0,
-        raceDistance: this.raceDistance,
-        flapsUsed: player ? player.flapsUsed : 0,
-        maxFlaps: player ? player.maxFlaps : 8,
-        turboUsed: player ? player.turboUsed : 0,
-        obstaclesHit: player ? player.obstaclesHit : 0,
-        obstaclesDeflected: player ? player.obstaclesDeflected : 0,
-        padiCollected: player ? player.padiCollected : 0,
-        updraftsUsed: player ? player.updraftsUsed : 0,
+        phase: this.phase,
+        phaseHistory: [...this.phaseHistory],
+        raceTimeMs: Math.round(this.raceElapsed * 1000),
+        raceDistance: COURSE_METERS,
+        launchMeter: this.launchMeter,
         launchQuality: this.launchQuality,
-        launchPowerRatio: Number(this.launchPowerRatio.toFixed(3)),
-        weather: this.weather.label,
-        rivalName: rival ? rival.duckName : this._config.rival.name,
-        standings: this.standings.map((row) => ({ ...row })),
+        throwProgress: this.throwTimer,
+        rank: this.getPlayerRank(),
+        distance: distM,
+        altitude: altitudeM,
+        flapsRemaining: flapsLeft,
+        maxFlaps: this.phys.maxFlaps,
+        stamina: Number(p.stamina.toFixed(1)),
+        maxStamina: p.maxStamina,
+        staminaPct: Math.round((p.stamina / p.maxStamina) * 100),
+        turboCharge: Math.round(p.turbo),
+        turboActive: p.turboTimer > 0,
+        turboTimer: Number(p.turboTimer.toFixed(2)),
+        turboEffect: this.duckBuild.turboEffect,
+        stunTimer: Number(p.stunTimer.toFixed(2)),
+        speed: Number(p.speedMps.toFixed(1)),
+        speedKmh: Math.round(p.speedMps * 3.8),
+        wind: this.currentWind,
+        stats: { ...this.phys.stats },
+        status: this.eliminated ? 'eliminated' : this.phase === PHASES.FINISHED ? 'finished' : this.phase === PHASES.RACING ? 'racing' : 'ready',
+        standings: this._computeStandings(),
       };
+    }
+
+    getState() {
+      return {
+        width: this.canvas ? this.canvas.width : 1280,
+        height: this.canvas ? this.canvas.height : 720,
+        time: this.time,
+        cameraX: this.player.distM * METERS_TO_PX,
+        shakeTime: this.shakeTime,
+        player: this.player,
+        playerThrower: this.playerThrower,
+        rivals: this.rivals,
+        entities: this.entities,
+        popups: this.popups,
+        particles: this.particles,
+        phase: this.phase,
+        rank: this.getPlayerRank(),
+        launchMeter: this.launchMeter,
+        sweetHalfWidth: this.phys.sweetHalfWidth,
+        currentWind: this.currentWind,
+        startWorldX: 0,
+        finishWorldX: COURSE_METERS,
+        metersToPx: METERS_TO_PX,
+        duckBuild: this.duckBuild,
+      };
+    }
+
+    emitHud() {
+      const p = this.player;
+      const flapsLeft = Math.floor(p.stamina / this.phys.flapCost);
+      if (this.cb.onHudUpdate) {
+        this.cb.onHudUpdate({
+          staminaPct: Math.round((p.stamina / p.maxStamina) * 100),
+          flapsLeft,
+          maxFlaps: this.phys.maxFlaps,
+          staminaEmpty: p.stamina < this.phys.flapCost,
+          staminaLow: flapsLeft <= 2,
+          stunned: p.stunTimer > 0,
+          turboPct: Math.round(p.turbo),
+          turboActive: p.turboTimer > 0,
+          distM: Math.min(COURSE_METERS, Math.round(p.distM)),
+          courseM: COURSE_METERS,
+          rank: this.getPlayerRank(),
+          speedKmh: Math.round(p.speedMps * 3.8),
+          wind: this.currentWind,
+          rivalsPct: this.rivals.map((r) => Math.min(100, (r.distM / COURSE_METERS) * 100)),
+        });
+      }
+      if (this._onStateUpdate) {
+        this._onStateUpdate(this.getSnapshot());
+      }
     }
 
     render() {
-      if (!this._renderer) return false;
-      return this._renderer.render(this.getState());
-    }
-
-    start() {
-      if (this._destroyed || this._running) return false;
-      this._running = true;
-      this._paused = false;
-      this._lastFrameMs = null;
-
-      if (typeof globalScope.requestAnimationFrame !== 'function') {
-        return true;
+      const state = this.getState();
+      if (this._renderer && typeof this._renderer.drawRace === 'function' && this.ctx) {
+        return this._renderer.drawRace(this.ctx, state);
       }
-
-      const tick = (nowMs) => {
-        if (!this._running || this._destroyed) return;
-        const dt = this._lastFrameMs === null ? 1 / 60 : (nowMs - this._lastFrameMs) / 1000;
-        this._lastFrameMs = nowMs;
-        this.step(dt);
-        this.render();
-        this._rafId = globalScope.requestAnimationFrame(tick);
-      };
-
-      this._rafId = globalScope.requestAnimationFrame(tick);
-      return true;
-    }
-
-    stop() {
-      this._running = false;
-      if (this._rafId !== null && typeof globalScope.cancelAnimationFrame === 'function') {
-        globalScope.cancelAnimationFrame(this._rafId);
+      if (this._renderer && typeof this._renderer.render === 'function') {
+        return this._renderer.render(state);
       }
-      this._rafId = null;
-      this._lastFrameMs = null;
-    }
-
-    pause() {
-      this._paused = true;
-    }
-
-    resume() {
-      this._paused = false;
-      this._lastFrameMs = null;
-    }
-
-    destroy() {
-      this.stop();
-      this._destroyed = true;
-      this._playAudio('stopBGM');
+      return false;
     }
   }
 
   return {
+    COURSE_METERS,
+    METERS_TO_PX,
+    GROUND_Y,
+    CEILING_Y,
     PHASES,
-    VALID_TRANSITIONS,
     CONSTANTS,
+    clampStat,
+    normalizeStatsBudget,
+    normalizeDuckBuild,
     computePhysicsProfile,
-    classifyLaunchQuality,
     RaceEngine,
   };
 });
