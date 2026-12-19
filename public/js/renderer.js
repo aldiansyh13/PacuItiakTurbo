@@ -94,6 +94,453 @@
   const NPC_SPRITE_KEYS = Object.freeze(['npc1', 'npc2', 'npc3', 'npc4', 'npc5']);
 
   let sharedSpriteStore = null;
+  const duckRigCache = Object.create(null);
+  const npcRigCache = Object.create(null);
+  const pajokiRigCache = Object.create(null);
+  let cachedSpectatorCrowd = null;
+
+  function createOffscreenCanvas(w, h) {
+    if (typeof document === 'undefined' || typeof document.createElement !== 'function') return null;
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w));
+    c.height = Math.max(1, Math.round(h));
+    return c;
+  }
+
+  function sampleImageColor(img, rx, ry, fallback) {
+    try {
+      const c = createOffscreenCanvas(img.naturalWidth, img.naturalHeight);
+      if (!c) return fallback;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      if (!g) return fallback;
+      g.drawImage(img, 0, 0);
+      const px = Math.max(0, Math.min(c.width - 1, Math.round(rx * c.width)));
+      const py = Math.max(0, Math.min(c.height - 1, Math.round(ry * c.height)));
+      const d = g.getImageData(px, py, 1, 1).data;
+      if (d[3] < 40) return fallback;
+      return `rgb(${d[0]}, ${d[1]}, ${d[2]})`;
+    } catch {
+      return fallback;
+    }
+  }
+
+  function traceNormPoly(ctx, w, h, pts) {
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i += 1) {
+      const x = pts[i][0] * w;
+      const y = pts[i][1] * h;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+  }
+
+  /**
+   * Pisahkan sprite itik PNG (itik-1..4) menjadi 3 layer animasi:
+   * - backWing: sayap belakang (berkepak di belakang badan)
+   * - body: badan, ekor, kaki, kepala, paruh & mahkota/deta Minang utuh
+   * - frontWing: sayap depan (berkepak penuh naik-turun di depan badan)
+   */
+  function getRiggedDuckLayers(spriteKey, img) {
+    if (!spriteKey || !isSpriteReady(img)) return null;
+    if (duckRigCache[spriteKey]) return duckRigCache[spriteKey];
+
+    const w = img.naturalWidth;
+    const h = img.naturalHeight;
+    const bodyCanvas = createOffscreenCanvas(w, h);
+    const backWingCanvas = createOffscreenCanvas(w, h);
+    const frontWingCanvas = createOffscreenCanvas(w, h);
+    if (!bodyCanvas || !backWingCanvas || !frontWingCanvas) return null;
+
+    const coatColor = sampleImageColor(img, 0.44, 0.68, '#b8864b');
+
+    // Polygon pemisah sayap (mengikuti kontur bahu itik-1..4 tanpa menyentuh deta/suntiang/ekor,
+    // sekaligus mencakup ujung paling kanan sayap belakang hingga x=0.63 pada bagian atas y<0.18)
+    const allWingsCutout = [
+      [0.0, 0.0],
+      [0.635, 0.0],
+      [0.615, 0.16],
+      [0.575, 0.34],
+      [0.545, 0.425],
+      [0.495, 0.475],
+      [0.34, 0.525],
+      [0.19, 0.535],
+      [0.0, 0.50],
+    ];
+    const backWingPoly = [
+      [0.34, 0.0],
+      [0.635, 0.0],
+      [0.615, 0.16],
+      [0.575, 0.34],
+      [0.545, 0.425],
+      [0.495, 0.475],
+      [0.43, 0.455],
+      [0.36, 0.23],
+    ];
+    const frontWingPoly = [
+      [0.0, 0.0],
+      [0.365, 0.0],
+      [0.43, 0.31],
+      [0.495, 0.495],
+      [0.38, 0.575],
+      [0.21, 0.56],
+      [0.0, 0.51],
+    ];
+
+    try {
+      // 1. Body layer (sayap di-mask keluar + tambal lengkung punggung rapi agar tidak bolong saat sayap turun)
+      const bCtx = bodyCanvas.getContext('2d');
+      bCtx.drawImage(img, 0, 0);
+      bCtx.save();
+      bCtx.globalCompositeOperation = 'destination-out';
+      traceNormPoly(bCtx, w, h, allWingsCutout);
+      bCtx.fill();
+      bCtx.restore();
+
+      // Lengkung punggung mulus sewarna bulu itik
+      bCtx.save();
+      bCtx.fillStyle = coatColor;
+      bCtx.beginPath();
+      bCtx.moveTo(0.20 * w, 0.555 * h);
+      bCtx.quadraticCurveTo(0.36 * w, 0.465 * h, 0.515 * w, 0.485 * h);
+      bCtx.lineTo(0.50 * w, 0.58 * h);
+      bCtx.lineTo(0.20 * w, 0.59 * h);
+      bCtx.closePath();
+      bCtx.fill();
+
+      bCtx.strokeStyle = '#18181b';
+      bCtx.lineWidth = Math.max(2, w * 0.011);
+      bCtx.lineCap = 'round';
+      bCtx.beginPath();
+      bCtx.moveTo(0.21 * w, 0.548 * h);
+      bCtx.quadraticCurveTo(0.36 * w, 0.472 * h, 0.51 * w, 0.485 * h);
+      bCtx.stroke();
+      bCtx.restore();
+
+      // 2. Back wing layer
+      const bwCtx = backWingCanvas.getContext('2d');
+      bwCtx.save();
+      traceNormPoly(bwCtx, w, h, backWingPoly);
+      bwCtx.clip();
+      bwCtx.drawImage(img, 0, 0);
+      bwCtx.restore();
+
+      // 3. Front wing layer
+      const fwCtx = frontWingCanvas.getContext('2d');
+      fwCtx.save();
+      traceNormPoly(fwCtx, w, h, frontWingPoly);
+      fwCtx.clip();
+      fwCtx.drawImage(img, 0, 0);
+      fwCtx.restore();
+
+      const rigged = {
+        w,
+        h,
+        body: bodyCanvas,
+        backWing: backWingCanvas,
+        frontWing: frontWingCanvas,
+        backPivotX: 0.475,
+        backPivotY: 0.46,
+        frontPivotX: 0.435,
+        frontPivotY: 0.495,
+      };
+      duckRigCache[spriteKey] = rigged;
+      return rigged;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Pisahkan sprite penonton PNG (npc-1..5) menjadi badan+kepala + lengan kiri + lengan kanan
+   * agar pose tangan (ke atas, dua ke atas, melambai, ke bawah) dan ekspresi mulut bisa divariasikan natural!
+   */
+  function getRiggedNpcLayers(npcKey, img) {
+    if (!npcKey || !isSpriteReady(img)) return null;
+    if (npcRigCache[npcKey]) return npcRigCache[npcKey];
+
+    const w = img.naturalWidth;
+    const h = img.naturalHeight;
+    const bodyCanvas = createOffscreenCanvas(w, h);
+    const leftArmCanvas = createOffscreenCanvas(w, h);
+    const rightArmCanvas = createOffscreenCanvas(w, h);
+    if (!bodyCanvas || !leftArmCanvas || !rightArmCanvas) return null;
+
+    const skinColor = sampleImageColor(img, 0.37, 0.32, '#e6c2a0');
+
+    const leftArmPoly = [
+      [0.0, 0.39],
+      [0.37, 0.405],
+      [0.315, 0.545],
+      [0.295, 0.72],
+      [0.0, 0.72],
+    ];
+    const rightArmPoly = [
+      [0.63, 0.405],
+      [1.0, 0.39],
+      [1.0, 0.72],
+      [0.705, 0.72],
+      [0.685, 0.545],
+    ];
+
+    try {
+      const bCtx = bodyCanvas.getContext('2d');
+      bCtx.drawImage(img, 0, 0);
+      bCtx.save();
+      bCtx.globalCompositeOperation = 'destination-out';
+      traceNormPoly(bCtx, w, h, leftArmPoly);
+      bCtx.fill();
+      traceNormPoly(bCtx, w, h, rightArmPoly);
+      bCtx.fill();
+      bCtx.restore();
+
+      const lCtx = leftArmCanvas.getContext('2d');
+      lCtx.save();
+      traceNormPoly(lCtx, w, h, leftArmPoly);
+      lCtx.clip();
+      lCtx.drawImage(img, 0, 0);
+      lCtx.restore();
+
+      const rCtx = rightArmCanvas.getContext('2d');
+      rCtx.save();
+      traceNormPoly(rCtx, w, h, rightArmPoly);
+      rCtx.clip();
+      rCtx.drawImage(img, 0, 0);
+      rCtx.restore();
+
+      const rigged = {
+        w,
+        h,
+        body: bodyCanvas,
+        leftArm: leftArmCanvas,
+        rightArm: rightArmCanvas,
+        leftPivotX: 0.34,
+        leftPivotY: 0.435,
+        rightPivotX: 0.66,
+        rightPivotY: 0.435,
+        skinColor,
+      };
+      npcRigCache[npcKey] = rigged;
+      return rigged;
+    } catch {
+      return null;
+    }
+  }
+
+  const PAJOKI_RIG_SPECS = Object.freeze({
+    pajoki1: {
+      leftPivotX: 0.31, leftPivotY: 0.43,
+      rightPivotX: 0.69, rightPivotY: 0.43,
+      handTipX: 0.88, handTipY: 0.66,
+      leftPoly: [[0.0, 0.40], [0.33, 0.41], [0.27, 0.56], [0.24, 0.74], [0.0, 0.74]],
+      rightPoly: [[0.67, 0.41], [1.0, 0.40], [1.0, 0.74], [0.76, 0.74], [0.73, 0.56]],
+    },
+    pajoki2: {
+      leftPivotX: 0.32, leftPivotY: 0.43,
+      rightPivotX: 0.68, rightPivotY: 0.43,
+      handTipX: 0.89, handTipY: 0.67,
+      leftPoly: [[0.0, 0.40], [0.34, 0.41], [0.28, 0.57], [0.24, 0.75], [0.0, 0.75]],
+      rightPoly: [[0.66, 0.41], [1.0, 0.40], [1.0, 0.75], [0.76, 0.75], [0.72, 0.57]],
+    },
+    pajoki3: {
+      leftPivotX: 0.34, leftPivotY: 0.44,
+      rightPivotX: 0.62, rightPivotY: 0.44,
+      handTipX: 0.77, handTipY: 0.64,
+      leftPoly: [[0.04, 0.41], [0.35, 0.42], [0.29, 0.56], [0.26, 0.71], [0.04, 0.71]],
+      rightPoly: [[0.60, 0.43], [0.72, 0.47], [0.89, 0.50], [0.89, 0.71], [0.64, 0.71], [0.62, 0.55]],
+    },
+    pajoki4: {
+      leftPivotX: 0.31, leftPivotY: 0.42,
+      rightPivotX: 0.68, rightPivotY: 0.42,
+      handTipX: 0.88, handTipY: 0.67,
+      leftPoly: [[0.0, 0.39], [0.33, 0.405], [0.27, 0.56], [0.23, 0.75], [0.0, 0.75]],
+      rightPoly: [[0.67, 0.405], [1.0, 0.39], [1.0, 0.75], [0.77, 0.75], [0.73, 0.56]],
+    },
+  });
+
+  /**
+   * Pisahkan sprite Pajoki (pajoki-1..4) menjadi badan + lengan kiri penyeimbang + lengan kanan pelempar
+   * agar lengan kanan benar-benar mengayun melempar itiak tanpa garis kuning terpisah.
+   */
+  function getRiggedPajokiLayers(pajokiKey, img) {
+    if (!pajokiKey || !isSpriteReady(img)) return null;
+    if (pajokiRigCache[pajokiKey]) return pajokiRigCache[pajokiKey];
+
+    const spec = PAJOKI_RIG_SPECS[pajokiKey] || PAJOKI_RIG_SPECS.pajoki4;
+    const w = img.naturalWidth;
+    const h = img.naturalHeight;
+    const bodyCanvas = createOffscreenCanvas(w, h);
+    const leftArmCanvas = createOffscreenCanvas(w, h);
+    const rightArmCanvas = createOffscreenCanvas(w, h);
+    if (!bodyCanvas || !leftArmCanvas || !rightArmCanvas) return null;
+
+    try {
+      const bCtx = bodyCanvas.getContext('2d');
+      bCtx.drawImage(img, 0, 0);
+      bCtx.save();
+      bCtx.globalCompositeOperation = 'destination-out';
+      traceNormPoly(bCtx, w, h, spec.leftPoly);
+      bCtx.fill();
+      traceNormPoly(bCtx, w, h, spec.rightPoly);
+      bCtx.fill();
+      bCtx.restore();
+
+      const lCtx = leftArmCanvas.getContext('2d');
+      lCtx.save();
+      traceNormPoly(lCtx, w, h, spec.leftPoly);
+      lCtx.clip();
+      lCtx.drawImage(img, 0, 0);
+      lCtx.restore();
+
+      const rCtx = rightArmCanvas.getContext('2d');
+      rCtx.save();
+      traceNormPoly(rCtx, w, h, spec.rightPoly);
+      rCtx.clip();
+      rCtx.drawImage(img, 0, 0);
+      rCtx.restore();
+
+      const rigged = {
+        w,
+        h,
+        body: bodyCanvas,
+        leftArm: leftArmCanvas,
+        rightArm: rightArmCanvas,
+        leftPivotX: spec.leftPivotX,
+        leftPivotY: spec.leftPivotY,
+        rightPivotX: spec.rightPivotX,
+        rightPivotY: spec.rightPivotY,
+        handTipX: spec.handTipX,
+        handTipY: spec.handTipY,
+      };
+      pajokiRigCache[pajokiKey] = rigged;
+      return rigged;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Sudut rotasi lengan kanan pelempar (rad) sinkron antara animasi sprite pajoki & posisi itiak di tangan. */
+  function computePajokiThrowArmRot(swing = -0.45) {
+    const s = clamp(swing, -1, 1, -0.45);
+    // s = -0.85 (tarik bawah-belakang) -> +0.28 rad
+    // s = -0.10 (siap di depan dada)   -> -0.95 rad
+    // s = +1.00 (ayun lempar ke atas!) -> -2.28 rad
+    if (s <= 0) {
+      return -1.12 + (-s) * 1.65;
+    }
+    return -1.12 - s * 1.16;
+  }
+
+  function createCrowdRng(seed = 20260519) {
+    let s = (Number(seed) >>> 0) || 1337;
+    return function next() {
+      s = (s + 0x6d2b79f5) | 0;
+      let t = Math.imul(s ^ (s >>> 15), 1 | s);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  /**
+   * Generate kerumunan penonton yang natural & acak sepanjang pematang:
+   * berkelompok (2-6 orang), ada ruang kosong alami di antara kelompok,
+   * variasi pose tangan, ekspresi mulut heboh, tinggi badan, arah hadap, dan bendera Marawa.
+   */
+  function getNaturalSpectatorCrowd() {
+    if (cachedSpectatorCrowd) return cachedSpectatorCrowd;
+    const rng = createCrowdRng(20261219);
+    const crowd = [];
+
+    const pickPose = () => {
+      const r = rng();
+      if (r < 0.25) return 'both_up';
+      if (r < 0.46) return 'right_up';
+      if (r < 0.63) return 'left_up';
+      if (r < 0.81) return 'arms_down';
+      if (r < 0.92) return 'wave_alt';
+      return 'clap_mid';
+    };
+
+    const pickMouth = (pose) => {
+      const r = rng();
+      if (pose === 'arms_down') {
+        if (r < 0.24) return 'big_laugh';
+        if (r < 0.42) return 'shout_open';
+        return 'smile';
+      }
+      if (r < 0.46) return 'shout_open';
+      if (r < 0.78) return 'big_laugh';
+      return 'smile';
+    };
+
+    const pickClusterSize = () => {
+      const r = rng();
+      if (r < 0.08) return 1;
+      if (r < 0.34) return 2;
+      if (r < 0.62) return 3;
+      if (r < 0.82) return 4;
+      if (r < 0.94) return 5;
+      return 6;
+    };
+
+    let lastNpcIdx = -1;
+    const addSpectatorAt = (worldX, inFestiveZone = false) => {
+      let npcIdx = Math.floor(rng() * NPC_SPRITE_KEYS.length);
+      if (npcIdx === lastNpcIdx) npcIdx = (npcIdx + 1 + Math.floor(rng() * 3)) % NPC_SPRITE_KEYS.length;
+      lastNpcIdx = npcIdx;
+
+      const pose = inFestiveZone && rng() < 0.65 ? (rng() < 0.5 ? 'both_up' : 'right_up') : pickPose();
+      const mouth = pickMouth(pose);
+      const scale = 0.84 + rng() * 0.23; // variasi tinggi anak & dewasa
+      const yOffset = (rng() - 0.5) * 13; // kedalaman depan-belakang natural
+      const facing = rng() < 0.5 ? 1 : -1;
+      const canHoldFlag = pose === 'right_up' || pose === 'both_up' || pose === 'wave_alt';
+      const hasFlag = canHoldFlag && rng() < (inFestiveZone ? 0.34 : 0.18);
+      const jumpAmp =
+        pose === 'arms_down'
+          ? 0.8 + rng() * 1.6
+          : pose === 'both_up' || pose === 'wave_alt'
+            ? 4.5 + rng() * 5.2
+            : 2.2 + rng() * 4.0;
+
+      crowd.push({
+        worldX,
+        yOffset,
+        scale,
+        facing,
+        npcKey: NPC_SPRITE_KEYS[npcIdx],
+        tplIdx: Math.floor(rng() * SPECTATOR_TEMPLATES.length),
+        pose,
+        mouth,
+        hasFlag,
+        jumpAmp,
+        phaseOffset: rng() * Math.PI * 2,
+        speedMult: 0.82 + rng() * 0.36,
+      });
+    };
+
+    let cursorX = -95;
+    while (cursorX < 15600) {
+      const nearStartFestive = cursorX >= 390 && cursorX <= 690;
+      const nearFinishFestive = cursorX >= 11650 && cursorX <= 12550;
+      const clusterSize = nearStartFestive || nearFinishFestive ? 4 + Math.floor(rng() * 3) : pickClusterSize();
+
+      for (let i = 0; i < clusterSize; i += 1) {
+        // Kosongkan panggung 4 pajoki di area start (worldX ~40..382) agar semua peserta terlihat utuh
+        if (cursorX < 40 || cursorX > 382) {
+          addSpectatorAt(cursorX, nearStartFestive || nearFinishFestive);
+        }
+        cursorX += 27 + rng() * 27; // rapat alami dalam 1 kelompok
+      }
+
+      // Jarak kosong antar kelompok (pematang sawah terbuka) agar tidak seperti barisan robot
+      cursorX += nearStartFestive || nearFinishFestive ? 65 + rng() * 85 : 115 + rng() * 215;
+    }
+
+    // Urutkan sedikit berdasarkan yOffset dalam kelompok saat render nanti, tapi simpan urut worldX untuk culling cepat
+    cachedSpectatorCrowd = crowd;
+    return crowd;
+  }
 
   function createSpriteStore() {
     const store = Object.create(null);
@@ -301,23 +748,40 @@
   }
 
   /**
-   * Exact thrower hand kinematics from pacu-itiak-physics specification.
+   * Kinematika tangan kanan Pajoki yang sinkron 100% dengan sprite pajoki-1..4 & rig lengannya:
+   * - swing -0.85..0: mengayun ancang-ancang memegang itiak di depan/samping badan
+   * - swing 0..+1.0: mengayun kuat ke atas-depan saat melempar itiak ke udara!
    */
   function getThrowerHandPos(baseX, baseY, scale = 1, swing = -0.45) {
-    const bx = num(baseX, 205);
-    const by = num(baseY, 580);
+    const bx = num(baseX, 318);
+    const by = num(baseY, 604);
     const sc = Math.max(0.4, num(scale, 1));
     const s = clamp(swing, -1, 1, -0.45);
-    const shoulderX = bx + (4 + s * 6) * sc;
-    const shoulderY = by - 76 * sc;
-    const armAngle = s <= 0 ? 2.35 + (s + 1) * (0.25 - 2.35) : 0.25 + s * (-0.78 - 0.25);
-    const armLen = 48 * sc;
+    const leanAngle = clamp(s * 0.14, -0.18, 0.22, 0);
+    const shiftX = s * 7 * sc;
+    const dh = 116 * sc;
+    const dw = dh * 0.51;
+
+    const localShoulderX = (-0.5 + 0.68) * dw;
+    const localShoulderY = (-1.0 + 0.425) * dh;
+    const cosL = Math.cos(leanAngle);
+    const sinL = Math.sin(leanAngle);
+    const shoulderX = bx + shiftX + localShoulderX * cosL - localShoulderY * sinL;
+    const shoulderY = by + localShoulderX * sinL + localShoulderY * cosL;
+
+    const restDx = (0.88 - 0.68) * dw;
+    const restDy = (0.66 - 0.425) * dh;
+    const armLen = Math.hypot(restDx, restDy) + 10 * sc;
+    const restAngle = Math.atan2(restDy, restDx);
+    const armRot = computePajokiThrowArmRot(s);
+    const worldAngle = leanAngle + restAngle + armRot;
+
     return {
-      x: shoulderX + Math.cos(armAngle) * armLen,
-      y: shoulderY + Math.sin(armAngle) * armLen,
+      x: shoulderX + Math.cos(worldAngle) * armLen,
+      y: shoulderY + Math.sin(worldAngle) * armLen,
       shoulderX,
       shoulderY,
-      armAngle,
+      armAngle: worldAngle,
     };
   }
 
@@ -509,60 +973,189 @@
 
     _drawSpectatorsOnPematang(ctx, cameraX, animTime, phase, embY) {
       const w = this.viewport.width;
-      const specSpacing = 82;
       const worldParallax = cameraX * 0.85;
-      const firstIndex = Math.floor((worldParallax - 120) / specSpacing);
-      const lastIndex = Math.ceil((worldParallax + w + 120) / specSpacing);
       const energy = phase === 'finished' ? 1.45 : phase === 'racing' || phase === 'throwing' ? 1.2 : 0.95;
-      const stageClearMin = 70 - cameraX;
-      const stageClearMax = 305 - cameraX;
+      const stageClearMin = 42 - cameraX;
+      const stageClearMax = 382 - cameraX;
 
-      for (let idx = firstIndex; idx <= lastIndex; idx += 1) {
-        const screenX = idx * specSpacing - worldParallax;
+      const crowd = getNaturalSpectatorCrowd();
+      const visible = [];
+      for (let i = 0; i < crowd.length; i += 1) {
+        const sp = crowd[i];
+        const screenX = sp.worldX - worldParallax;
+        if (screenX < -90) continue;
+        if (screenX > w + 90) break;
         if (screenX > stageClearMin && screenX < stageClearMax) continue;
+        visible.push({ sp, screenX, idx: i });
+      }
 
-        const tpl = SPECTATOR_TEMPLATES[((idx % SPECTATOR_TEMPLATES.length) + SPECTATOR_TEMPLATES.length) % SPECTATOR_TEMPLATES.length];
-        const bob = Math.abs(Math.sin(animTime * 6.4 * energy + tpl.phaseOffset + idx * 0.7)) * tpl.jumpAmp * energy;
-        const cheerArm = Math.sin(animTime * 8.5 * energy + tpl.phaseOffset + idx) * 10;
-        const baseY = embY - 2 - bob;
+      // Gambar dari belakang ke depan (yOffset kecil dulu) agar tumpang tindih kerumunan natural
+      visible.sort((a, b) => a.sp.yOffset - b.sp.yOffset);
 
-        const npcKey = NPC_SPRITE_KEYS[((idx % NPC_SPRITE_KEYS.length) + NPC_SPRITE_KEYS.length) % NPC_SPRITE_KEYS.length];
-        const npcImg = this._getSprite(npcKey);
+      for (let v = 0; v < visible.length; v += 1) {
+        const { sp, screenX, idx } = visible[v];
+        const tpl = SPECTATOR_TEMPLATES[sp.tplIdx % SPECTATOR_TEMPLATES.length];
+        const animRate = animTime * sp.speedMult * energy;
+        const bob = Math.abs(Math.sin(animRate * 6.0 + sp.phaseOffset)) * sp.jumpAmp * energy;
+        const wave = Math.sin(animRate * 7.8 + sp.phaseOffset);
+        const groundY = embY + sp.yOffset;
+        const baseY = groundY - 2 - bob;
+
+        const npcImg = this._getSprite(sp.npcKey);
+        const rig = npcImg ? getRiggedNpcLayers(sp.npcKey, npcImg) : null;
 
         ctx.save();
         if (npcImg) {
-          // Ground shadow stays anchored on the berm while spectator jumps
-          ctx.fillStyle = 'rgba(24, 24, 27, 0.25)';
+          // Bayangan tanah tetap menempel di pematang saat penonton melompat
+          ctx.fillStyle = 'rgba(24, 24, 27, 0.24)';
           ctx.beginPath();
-          ctx.ellipse(screenX, embY, 15 * tpl.scale, 5 * tpl.scale, 0, 0, Math.PI * 2);
+          ctx.ellipse(screenX, groundY, 15 * sp.scale, 4.6 * sp.scale, 0, 0, Math.PI * 2);
           ctx.fill();
 
-          const sway = Math.sin(animTime * 5.2 * energy + tpl.phaseOffset + idx) * 0.06;
-          const stretchY = 1 + Math.sin(animTime * 6.4 * energy + tpl.phaseOffset) * 0.03;
+          const swayAmp = sp.pose === 'arms_down' ? 0.025 : 0.065;
+          const sway = Math.sin(animRate * 4.8 + sp.phaseOffset) * swayAmp;
+          const stretchY = 1 + Math.sin(animRate * 6.0 + sp.phaseOffset) * (sp.pose === 'arms_down' ? 0.012 : 0.032);
           const stretchX = 1 / stretchY;
-          const dh = 70 * tpl.scale;
+          const dh = 72 * sp.scale;
           const dw = dh * (num(npcImg.naturalWidth, 125) / Math.max(1, num(npcImg.naturalHeight, 200)));
 
           ctx.translate(screenX, baseY);
           ctx.rotate(sway);
-          ctx.scale(stretchX, stretchY);
-          ctx.drawImage(npcImg, -dw * 0.5, -dh, dw, dh);
+          ctx.scale(sp.facing * stretchX, stretchY);
 
-          if (tpl.hasFlag) {
+          if (!rig || sp.pose === 'arms_down') {
+            // Pose santai tangan ke bawah menggunakan sprite penuh asli tanpa sambungan
+            ctx.drawImage(npcImg, -dw * 0.5, -dh, dw, dh);
+          } else {
+            // Hitung sudut rotasi lengan kiri & kanan sesuai variasi pose
+            // Lengan kiri asli menunjuk bawah-kiri -> rotasi +rad mengangkatnya ke atas!
+            // Lengan kanan asli menunjuk bawah-kanan -> rotasi -rad mengangkatnya ke atas!
+            let leftRot = wave * 0.08;
+            let rightRot = -wave * 0.08;
+
+            if (sp.pose === 'both_up') {
+              leftRot = 2.22 + wave * 0.24;
+              rightRot = -2.22 - wave * 0.24;
+            } else if (sp.pose === 'right_up') {
+              leftRot = 0.08 + wave * 0.08;
+              rightRot = -2.28 + wave * 0.26;
+            } else if (sp.pose === 'left_up') {
+              leftRot = 2.28 + wave * 0.26;
+              rightRot = -0.08 + wave * 0.08;
+            } else if (sp.pose === 'wave_alt') {
+              leftRot = 1.25 + wave * 1.05;
+              rightRot = -1.25 + wave * 1.05;
+            } else if (sp.pose === 'clap_mid') {
+              leftRot = 1.32 + Math.abs(wave) * 0.35;
+              rightRot = -1.32 - Math.abs(wave) * 0.35;
+            }
+
+            const lpx = -dw * 0.5 + rig.leftPivotX * dw;
+            const lpy = -dh + rig.leftPivotY * dh;
+            const rpx = -dw * 0.5 + rig.rightPivotX * dw;
+            const rpy = -dh + rig.rightPivotY * dh;
+
+            // Gambar lengan yang terangkat di belakang bahu agar sambungan bahu rapi,
+            // lalu badan + kepala, lalu lengan yang turun atau mengayun
+            const drawArm = (armCanvas, px, py, rot) => {
+              ctx.save();
+              ctx.translate(px, py);
+              ctx.rotate(rot);
+              ctx.drawImage(armCanvas, -px - dw * 0.5, -py - dh, dw, dh);
+              ctx.restore();
+            };
+
+            drawArm(rig.leftArm, lpx, lpy, leftRot);
+            drawArm(rig.rightArm, rpx, rpy, rightRot);
+            ctx.drawImage(rig.body, -dw * 0.5, -dh, dw, dh);
+          }
+
+          // Variasi ekspresi mulut heboh (terbuka berteriak / tertawa semangat)
+          if (sp.mouth === 'shout_open' || sp.mouth === 'big_laugh') {
+            const mx = 0;
+            const my = -dh + 0.344 * dh;
+            const mouthPulse = 0.85 + 0.25 * Math.abs(Math.sin(animRate * 7.2 + sp.phaseOffset));
+            const skin = rig ? rig.skinColor : '#e6c2a0';
+
+            // Tutupi senyum kecil asli dengan warna kulit yang disampel dari pipi NPC
+            ctx.fillStyle = skin;
+            ctx.beginPath();
+            ctx.ellipse(mx, my, dw * 0.095, dh * 0.028, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            if (sp.mouth === 'shout_open') {
+              // Mulut terbuka bulat/oval heboh bersorak
+              const rx = dw * 0.068;
+              const ry = dh * 0.036 * mouthPulse;
+              ctx.fillStyle = '#3b1219';
+              ctx.beginPath();
+              ctx.ellipse(mx, my + dh * 0.004, rx, ry, 0, 0, Math.PI * 2);
+              ctx.fill();
+
+              // Lidah merah kecil di bagian bawah mulut terbuka
+              ctx.fillStyle = '#ef4444';
+              ctx.beginPath();
+              ctx.ellipse(mx, my + dh * 0.017 * mouthPulse, rx * 0.62, ry * 0.44, 0, 0, Math.PI * 2);
+              ctx.fill();
+
+              ctx.strokeStyle = '#18181b';
+              ctx.lineWidth = Math.max(1.2, dw * 0.025);
+              ctx.beginPath();
+              ctx.ellipse(mx, my + dh * 0.004, rx, ry, 0, 0, Math.PI * 2);
+              ctx.stroke();
+            } else {
+              // Mulut terbuka lebar tertawa ceria (D-shape + gigi atas putih)
+              const mw = dw * 0.12;
+              const mh = dh * 0.044 * mouthPulse;
+              ctx.fillStyle = '#3b1219';
+              ctx.beginPath();
+              ctx.moveTo(mx - mw * 0.5, my - mh * 0.22);
+              ctx.lineTo(mx + mw * 0.5, my - mh * 0.22);
+              ctx.quadraticCurveTo(mx + mw * 0.45, my + mh * 0.85, mx, my + mh * 0.85);
+              ctx.quadraticCurveTo(mx - mw * 0.45, my + mh * 0.85, mx - mw * 0.5, my - mh * 0.22);
+              ctx.closePath();
+              ctx.fill();
+
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(mx - mw * 0.36, my - mh * 0.18, mw * 0.72, mh * 0.28);
+
+              ctx.fillStyle = '#ef4444';
+              ctx.beginPath();
+              ctx.ellipse(mx, my + mh * 0.48, mw * 0.26, mh * 0.24, 0, 0, Math.PI * 2);
+              ctx.fill();
+
+              ctx.strokeStyle = '#18181b';
+              ctx.lineWidth = Math.max(1.1, dw * 0.022);
+              ctx.beginPath();
+              ctx.moveTo(mx - mw * 0.5, my - mh * 0.22);
+              ctx.lineTo(mx + mw * 0.5, my - mh * 0.22);
+              ctx.quadraticCurveTo(mx + mw * 0.45, my + mh * 0.85, mx, my + mh * 0.85);
+              ctx.quadraticCurveTo(mx - mw * 0.45, my + mh * 0.85, mx - mw * 0.5, my - mh * 0.22);
+              ctx.stroke();
+            }
+          }
+
+          // Bendera kecil Marawa pada sebagian penonton yang mengangkat tangan kanan
+          if (sp.hasFlag) {
+            const flagHandX = dw * 0.36;
+            const flagHandY = -dh * 0.74 - wave * 3;
             ctx.strokeStyle = '#78350f';
             ctx.lineWidth = 2;
             ctx.beginPath();
-            ctx.moveTo(dw * 0.38, -dh * 0.38);
-            ctx.lineTo(dw * 0.48, -dh * 0.85 - cheerArm * 0.35);
+            ctx.moveTo(flagHandX, flagHandY + 12);
+            ctx.lineTo(flagHandX + 5, flagHandY - 22);
             ctx.stroke();
-            drawWavingMarawaFlag(ctx, dw * 0.48, -dh * 0.85 - cheerArm * 0.35, 16, 11, animTime, tpl.phaseOffset + idx);
+            drawWavingMarawaFlag(ctx, flagHandX + 4, flagHandY - 22, 15, 10, animTime, sp.phaseOffset + idx);
           }
+
           ctx.restore();
           continue;
         }
 
+        // Fallback vektor (jika gambar NPC belum dimuat / offline headless)
+        const cheerArm = wave * 10;
         ctx.translate(screenX, baseY);
-        ctx.scale(tpl.scale, tpl.scale);
+        ctx.scale(sp.scale * sp.facing, sp.scale);
 
         ctx.fillStyle = '#1f2937';
         ctx.fillRect(-6, -6, 5, 8);
@@ -574,31 +1167,30 @@
         ctx.fillStyle = tpl.accent;
         ctx.fillRect(-8, -13, 16, 4);
 
-        if (tpl.role === 'tikuluak' || tpl.role === 'uni-selendang') {
-          ctx.strokeStyle = tpl.accent;
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.moveTo(-7, -27);
-          ctx.lineTo(7, -11);
-          ctx.stroke();
-        }
-
-        if (tpl.role === 'gandang') {
-          ctx.fillStyle = '#78350f';
-          roundedRectPath(ctx, -10, -18, 20, 10, 3);
-          ctx.fill();
-          ctx.fillStyle = '#fef3c7';
-          ctx.fillRect(-10, -18, 3, 10);
-          ctx.fillRect(7, -18, 3, 10);
-        }
-
         ctx.strokeStyle = tpl.skin;
         ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.moveTo(-7, -23);
-        ctx.lineTo(-14, -34 + cheerArm * 0.45);
-        ctx.moveTo(7, -23);
-        ctx.lineTo(14, -36 - cheerArm * 0.55);
+        if (sp.pose === 'arms_down') {
+          ctx.moveTo(-7, -23);
+          ctx.lineTo(-10, -10);
+          ctx.moveTo(7, -23);
+          ctx.lineTo(10, -10);
+        } else if (sp.pose === 'right_up') {
+          ctx.moveTo(-7, -23);
+          ctx.lineTo(-10, -10);
+          ctx.moveTo(7, -23);
+          ctx.lineTo(13, -38 - cheerArm * 0.45);
+        } else if (sp.pose === 'left_up') {
+          ctx.moveTo(-7, -23);
+          ctx.lineTo(-13, -38 + cheerArm * 0.45);
+          ctx.moveTo(7, -23);
+          ctx.lineTo(10, -10);
+        } else {
+          ctx.moveTo(-7, -23);
+          ctx.lineTo(-14, -36 + cheerArm * 0.45);
+          ctx.moveTo(7, -23);
+          ctx.lineTo(14, -38 - cheerArm * 0.55);
+        }
         ctx.stroke();
 
         ctx.fillStyle = tpl.skin;
@@ -606,20 +1198,27 @@
         ctx.arc(0, -35, 6.5, 0, Math.PI * 2);
         ctx.fill();
 
+        if (sp.mouth === 'shout_open' || sp.mouth === 'big_laugh') {
+          ctx.fillStyle = '#3b1219';
+          ctx.beginPath();
+          ctx.arc(0, -32.5, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
         if (tpl.role === 'tikuluak' || tpl.role === 'uni-selendang') {
           drawTikuluak(ctx, 0, -39, 0.85, tpl.hat, tpl.accent);
         } else {
           drawMinangDeta(ctx, 0, -40, 0.72, tpl.hat, tpl.accent);
         }
 
-        if (tpl.hasFlag) {
+        if (sp.hasFlag) {
           ctx.strokeStyle = '#fef3c7';
           ctx.lineWidth = 2;
           ctx.beginPath();
           ctx.moveTo(14, -36 - cheerArm * 0.55);
           ctx.lineTo(18, -58 - cheerArm * 0.4);
           ctx.stroke();
-          drawWavingMarawaFlag(ctx, 17, -58 - cheerArm * 0.4, 16, 11, animTime, tpl.phaseOffset + idx);
+          drawWavingMarawaFlag(ctx, 17, -58 - cheerArm * 0.4, 16, 11, animTime, sp.phaseOffset + idx);
         }
 
         ctx.restore();
@@ -1011,34 +1610,65 @@
         }
 
         if (pajokiImg) {
-          // Ground shadow under feet
+          // Bayangan tanah di bawah kaki pajoki
           ctx.save();
           ctx.fillStyle = 'rgba(24, 24, 27, 0.32)';
           ctx.beginPath();
           ctx.ellipse(px, py, 24 * sc, 7 * sc, 0, 0, Math.PI * 2);
           ctx.fill();
 
-          const leanAngle = clamp(sw * 0.16, -0.22, 0.24, 0);
+          const leanAngle = clamp(sw * 0.14, -0.18, 0.22, 0);
           const shiftX = sw * 7 * sc;
           const dh = 116 * sc;
           const dw = dh * (num(pajokiImg.naturalWidth, 130) / Math.max(1, num(pajokiImg.naturalHeight, 260)));
+          const rig = getRiggedPajokiLayers(entry.spriteKey, pajokiImg);
 
           ctx.translate(px + shiftX, py);
           ctx.rotate(leanAngle);
-          ctx.drawImage(pajokiImg, -dw * 0.5, -dh, dw, dh);
-          ctx.restore();
 
-          if (sw > 0.1) {
-            ctx.save();
-            ctx.strokeStyle = 'rgba(253, 224, 71, 0.72)';
-            ctx.lineWidth = 4 * sc;
-            ctx.lineCap = 'round';
-            ctx.beginPath();
-            ctx.moveTo(hand.shoulderX, hand.shoulderY);
-            ctx.lineTo(hand.x, hand.y);
-            ctx.stroke();
-            ctx.restore();
+          if (rig) {
+            // Animasi ayunan lengan kiri penyeimbang & lengan kanan pelempar dari sprite asli
+            const followWave = t.released ? Math.sin(animTime * 8 + px * 0.05) * 0.16 : 0;
+            const rightRot = computePajokiThrowArmRot(sw) + followWave;
+            const leftRot = t.released
+              ? 0.45 - followWave * 0.8
+              : 0.18 + Math.max(-0.5, sw) * 0.58;
+
+            const lpx = -dw * 0.5 + rig.leftPivotX * dw;
+            const lpy = -dh + rig.leftPivotY * dh;
+            const rpx = -dw * 0.5 + rig.rightPivotX * dw;
+            const rpy = -dh + rig.rightPivotY * dh;
+
+            const drawPajokiArm = (armCanvas, pivX, pivY, rot) => {
+              ctx.save();
+              ctx.translate(pivX, pivY);
+              ctx.rotate(rot);
+              ctx.drawImage(armCanvas, -pivX - dw * 0.5, -pivY - dh, dw, dh);
+              ctx.restore();
+            };
+
+            // Lengan kiri penyeimbang di belakang badan
+            drawPajokiArm(rig.leftArm, lpx, lpy, leftRot);
+            // Badan + kepala + destar/deta/tikuluak utuh
+            ctx.drawImage(rig.body, -dw * 0.5, -dh, dw, dh);
+            // Lengan kanan pelempar di depan bahu agar ayunan lemparan sangat jelas!
+            drawPajokiArm(rig.rightArm, rpx, rpy, rightRot);
+
+            // Efek busur angin lembut saat lengan mengayun cepat melempar itiak (bukan garis kuning kaku!)
+            if (sw > 0.15 && sw < 0.98) {
+              ctx.save();
+              ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+              ctx.lineWidth = 2.5 * sc;
+              ctx.lineCap = 'round';
+              ctx.beginPath();
+              ctx.arc(rpx, rpy, 34 * sc, -1.25, 0.35);
+              ctx.stroke();
+              ctx.restore();
+            }
+          } else {
+            ctx.drawImage(pajokiImg, -dw * 0.5, -dh, dw, dh);
           }
+          ctx.restore();
 
           if (entry.isPlayer) {
             const bounceY = Math.sin(animTime * 6) * 3;
@@ -1063,13 +1693,13 @@
             ctx.textAlign = 'center';
             ctx.fillText('PAJOKI KAMU', px, badgeY + 15);
           } else {
-            ctx.fillStyle = 'rgba(24, 24, 27, 0.76)';
-            roundedRectPath(ctx, px - 20, py - 120 * sc, 40, 14, 4);
+            ctx.fillStyle = 'rgba(24, 24, 27, 0.8)';
+            roundedRectPath(ctx, px - 22, py - 122 * sc, 44, 15, 4);
             ctx.fill();
             ctx.fillStyle = '#f8fafc';
-            ctx.font = 'bold 9px sans-serif';
+            ctx.font = 'bold 9.5px sans-serif';
             ctx.textAlign = 'center';
-            ctx.fillText(entry.label, px, py - 110 * sc);
+            ctx.fillText(entry.label, px, py - 111 * sc);
           }
           continue;
         }
@@ -1426,7 +2056,11 @@
 
       rivals.forEach((r, idx) => {
         if (!r) return;
-        const sx = inHands ? num(r.screenX, 180) - cameraX : VIEWPORT.playerScreenX + (num(r.distM, 0) - playerDistM) * metersToPx;
+        // Rival yang sudah dilempar duluan (setelah 1-2-3 LAPEH!) langsung terbang mengikuti distM walau player masih di start
+        const rivalInHands = inHands && !(r.thrower && r.thrower.released);
+        const sx = rivalInHands
+          ? num(r.screenX, 180) - cameraX
+          : VIEWPORT.playerScreenX + (num(r.distM, 0) - playerDistM) * metersToPx;
         if (sx < -120 || sx > this.viewport.width + 120) return;
         const sy = num(r.y, 300);
         const spriteKey = r.spriteKey || rivalPool[idx % rivalPool.length];
@@ -1519,12 +2153,62 @@
       if (duckImg) {
         const drawW = isPlayer ? 94 : 84;
         const drawH = drawW * (num(duckImg.naturalHeight, 240) / Math.max(1, num(duckImg.naturalWidth, 280)));
-        const flapY = isEliminated ? 0.92 : 1 + Math.sin(flapPhase) * 0.11;
-        const flapX = isEliminated ? 1.05 : 1 - Math.sin(flapPhase) * 0.04;
-        ctx.save();
-        ctx.scale(flapX, flapY);
-        ctx.drawImage(duckImg, -drawW * 0.5, -drawH * 0.5, drawW, drawH);
-        ctx.restore();
+        const rig = getRiggedDuckLayers(spriteKey, duckImg);
+
+        if (rig) {
+          const sinFront = isEliminated ? -0.45 : Math.sin(flapPhase);
+          const sinBack = isEliminated ? -0.45 : Math.sin(flapPhase - 0.38);
+          // Sayap mengepak nyata naik (+1.06) hingga menyapu turun (-0.78) di sekitar sendi bahu itik!
+          const frontScaleY = isEliminated ? -0.35 : 0.14 + sinFront * 0.92;
+          const backScaleY = isEliminated ? -0.35 : 0.12 + sinBack * 0.9;
+          const frontRot = isEliminated ? 0.35 : (1 - sinFront) * 0.18;
+          const backRot = isEliminated ? 0.3 : (1 - sinBack) * 0.14;
+          const bodyBobY = isEliminated ? 2 : -sinFront * 2.4;
+
+          const drawFlappingWing = (wingCanvas, pxNorm, pyNorm, scaleY, rot) => {
+            const px = -drawW * 0.5 + pxNorm * drawW;
+            const py = -drawH * 0.5 + pyNorm * drawH + bodyBobY;
+            ctx.save();
+            ctx.translate(px, py);
+            ctx.rotate(rot);
+            // Hindari nilai 0 tepat pada scaleY agar canvas tidak membuang matrix
+            const safeScaleY = Math.abs(scaleY) < 0.06 ? (scaleY < 0 ? -0.06 : 0.06) : scaleY;
+            ctx.scale(1, safeScaleY);
+            ctx.drawImage(wingCanvas, -pxNorm * drawW, -pyNorm * drawH, drawW, drawH);
+            ctx.restore();
+          };
+
+          // 1. Sayap belakang mengepak di belakang badan
+          drawFlappingWing(rig.backWing, rig.backPivotX, rig.backPivotY, backScaleY, backRot);
+
+          // 2. Badan, kepala, paruh, ekor, kaki & deta/suntiang tetap tajam & utuh
+          ctx.save();
+          ctx.translate(0, bodyBobY);
+          ctx.drawImage(rig.body, -drawW * 0.5, -drawH * 0.5, drawW, drawH);
+          ctx.restore();
+
+          // 3. Sayap depan mengepak penuh naik-turun di depan badan
+          drawFlappingWing(rig.frontWing, rig.frontPivotX, rig.frontPivotY, frontScaleY, frontRot);
+
+          // Garis hembusan angin halus saat kepakan turun kuat agar gerakan kepakan makin terasa
+          if (!isEliminated && sinFront < -0.55) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+            ctx.lineWidth = 2;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.arc(-drawW * 0.08, drawH * 0.12, drawW * 0.22, 0.35, 1.35);
+            ctx.stroke();
+            ctx.restore();
+          }
+        } else {
+          const flapY = isEliminated ? 0.92 : 1 + Math.sin(flapPhase) * 0.11;
+          const flapX = isEliminated ? 1.05 : 1 - Math.sin(flapPhase) * 0.04;
+          ctx.save();
+          ctx.scale(flapX, flapY);
+          ctx.drawImage(duckImg, -drawW * 0.5, -drawH * 0.5, drawW, drawH);
+          ctx.restore();
+        }
 
         if (isEliminated) {
           ctx.fillStyle = '#57534e';
@@ -1806,10 +2490,17 @@
         ctx.lineWidth = 2;
         ctx.stroke();
 
-        ctx.fillStyle = '#fef3c7';
-        ctx.font = 'bold 16px sans-serif';
+        ctx.fillStyle = state.startSignalFired ? '#fca5a5' : '#fef3c7';
+        ctx.font = 'bold 14px sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('TENAGA LEMPARAN PAJOKI — TEKAN SPASI / KLIK!', w * 0.5, my - 16);
+        const launchTitle = state.startSignalFired
+          ? 'LAPEH! LAWAN SUDAH TERBANG — TEKAN SPASI!'
+          : state.time < 1.2
+            ? 'CIEK... SIAPKAN LEMPARAN — TEKAN SPASI!'
+            : state.time < 2.4
+              ? 'DUO... BIDIK ZONA EMAS — TEKAN SPASI!'
+              : 'TIGO... LAPEH! TEKAN SPASI SEKARANG!';
+        ctx.fillText(launchTitle, w * 0.5, my - 16);
 
         ctx.fillStyle = '#27272a';
         roundedRectPath(ctx, mx, my, meterW, meterH, 8);

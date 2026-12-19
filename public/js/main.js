@@ -575,11 +575,7 @@
       const duckName = els.inputDuckName ? els.inputDuckName.value.trim() : '';
       const playerName = els.inputPlayerName ? els.inputPlayerName.value.trim() : 'Pajoki Kamu';
 
-<<<<<<< HEAD
-      if (audio && typeof audio.unlock === 'function') audio.unlock();
-=======
       ensureAudioUnlocked();
->>>>>>> mifta
       state.isRaciking = true;
       if (els.btnRacik) {
         els.btnRacik.disabled = true;
@@ -660,7 +656,15 @@
 
       if (els.hudPhaseBanner) {
         if (snapshot.phase === 'launching') {
-          els.hudPhaseBanner.textContent = 'Tekan SPASI / Tap LEMPAR di zona emas untuk lemparan sempurna!';
+          if (snapshot.startSignalFired) {
+            const finCount = snapshot.rivalsFinishedCount || 0;
+            els.hudPhaseBanner.textContent =
+              finCount > 0
+                ? `🚨 LAPEH! ${finCount}/3 lawan sudah finis — cepat tekan SPASI / Tap LEMPAR!`
+                : '🚨 LAPEH! Itiak lawan sudah terbang duluan! Tekan SPASI / Tap LEMPAR sekarang!';
+          } else {
+            els.hudPhaseBanner.textContent = 'Aba-aba 1-2-3 LAPEH! Tekan SPASI / Tap LEMPAR di zona emas!';
+          }
           const nowTs = Date.now();
           if (nowTs - state.lastLaunchTickTs >= 240) {
             state.lastLaunchTickTs = nowTs;
@@ -856,6 +860,7 @@
         turboName: src.turboName || (profile.turboSkill && profile.turboSkill.name) || 'Turbo Marawa',
         status: eliminated ? 'eliminated' : 'finished',
         eliminated,
+        leftAtStart: Boolean(src.leftAtStart),
         rank,
         timeMs,
         timeSeconds,
@@ -880,28 +885,34 @@
       const { eliminated, rank, timeSeconds, distance, raceDistance } = telemetry;
       const timeText = timeSeconds.toFixed(2);
 
-      const badgeText = eliminated
-        ? '💥 TERELIMINASI'
-        : rank === 1
-          ? '🏆 JUARA #1'
-          : rank <= 3
-            ? `🏅 PODIUM #${rank}`
-            : `🦆 FINIS #${rank}`;
+      const badgeText = telemetry.leftAtStart
+        ? '⏱️ TERTINGGAL DI START'
+        : eliminated
+          ? '💥 TERELIMINASI'
+          : rank === 1
+            ? '🏆 JUARA #1'
+            : rank <= 3
+              ? `🏅 PODIUM #${rank}`
+              : `🦆 FINIS #${rank}`;
 
       setText(els.podiumBadge, badgeText);
       setText(
         els.podiumTitle,
-        eliminated
-          ? 'Mandarat Darurat di Sawah'
-          : rank === 1
-            ? `${telemetry.duckName} Juara #1!`
-            : `${telemetry.duckName} Finis #${rank}!`
+        telemetry.leftAtStart
+          ? 'Tertinggal di Garis Start!'
+          : eliminated
+            ? 'Mandarat Darurat di Sawah'
+            : rank === 1
+              ? `${telemetry.duckName} Juara #1!`
+              : `${telemetry.duckName} Finis #${rank}!`
       );
       setText(
         els.podiumSubtitle,
-        eliminated
-          ? `${telemetry.duckName} terhenti di jarak ${distance} m dari ${raceDistance} m.`
-          : `${telemetry.duckName} menuntaskan ${raceDistance} m dalam ${timeText} detik.`
+        telemetry.leftAtStart
+          ? `Semua itiak lawan sudah finis duluan sementara ${telemetry.duckName} belum dilempar.`
+          : eliminated
+            ? `${telemetry.duckName} terhenti di jarak ${distance} m dari ${raceDistance} m.`
+            : `${telemetry.duckName} menuntaskan ${raceDistance} m dalam ${timeText} detik.`
       );
 
       setText(els.podiumRank, eliminated ? 'ELIM' : `#${rank}`);

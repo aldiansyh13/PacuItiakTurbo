@@ -439,12 +439,18 @@
       this.pendingLaunch = null;
       this.emptyWarnCooldown = 0;
       this.eliminated = false;
+      this.leftAtStart = false;
       this.shakeTime = 0;
+      // Aba-aba "Ciek... duo... tigo... LAPEH!" pada start_lapeh.wav berbunyi "LAPEH!" tepat di ~3.35 detik
+      this.startSignalTime = 3.35;
+      this.startSignalFired = false;
+      this.raceClockStarted = false;
+      this.allRivalsFinishedTimer = 0;
 
       this.playerThrower = {
-        baseX: 205,
-        baseY: 580,
-        scale: 1.12,
+        baseX: 318,
+        baseY: 604,
+        scale: 1.06,
         shirtColor: '#1c1917',
         isPlayer: true,
         swing: -0.45,
@@ -465,6 +471,7 @@
         vy: 0,
         speedMps: 0,
         flapPhase: 0,
+        flapBurstTimer: 0,
         stamina: this.phys.maxStamina,
         maxStamina: this.phys.maxStamina,
         turbo: 0,
@@ -513,7 +520,7 @@
           flapPhase: 0.4,
           phaseSeed: 1.1,
           isNemesis: false,
-          thrower: { baseX: 184, baseY: 534, scale: 0.96, shirtColor: '#0369a1', swing: -0.4, released: false },
+          thrower: { baseX: 162, baseY: 568, scale: 0.93, shirtColor: '#0369a1', swing: -0.4, released: false },
         },
         {
           name: 'Si Hijau',
@@ -539,7 +546,7 @@
           flapPhase: 1.7,
           phaseSeed: 2.3,
           isNemesis: false,
-          thrower: { baseX: 256, baseY: 554, scale: 1.02, shirtColor: '#15803d', swing: -0.35, released: false },
+          thrower: { baseX: 238, baseY: 584, scale: 0.98, shirtColor: '#15803d', swing: -0.35, released: false },
         },
         {
           name: b.nemesisName || 'Si Es Teh Talua',
@@ -565,12 +572,18 @@
           flapPhase: 2.9,
           phaseSeed: 3.7,
           isNemesis: true,
-          thrower: { baseX: 118, baseY: 514, scale: 0.9, shirtColor: b.nemesisColor || '#7c3aed', swing: -0.5, released: false },
+          thrower: { baseX: 88, baseY: 552, scale: 0.88, shirtColor: b.nemesisColor || '#7c3aed', swing: -0.5, released: false },
         },
       ];
 
-      for (const r of this.rivals) {
+      for (let idx = 0; idx < this.rivals.length; idx += 1) {
+        const r = this.rivals[idx];
         r.speedMps = r.phys.baseCruise;
+        r.launchDelay = r.isNemesis ? 0.0 : idx === 1 ? 0.09 : 0.18;
+        r.throwing = false;
+        r.throwTimer = 0;
+        r.startSwing = r.thrower.swing;
+        r.finishAnnounced = false;
         const rh = this._getHandPos(r.thrower.baseX, r.thrower.baseY, r.thrower.scale, r.thrower.swing);
         r.screenX = rh.x;
         r.y = rh.y;
@@ -774,11 +787,18 @@
         this.launchQuality = perfect ? 'perfect' : good ? 'good' : 'weak';
         this.pendingLaunch = { perfect, good, quality, startSwing: this.playerThrower.swing };
         this.throwTimer = 0;
+        this.startSignalFired = true;
+        this.raceClockStarted = true;
+        for (const r of this.rivals) {
+          if (!r.thrower.released && !r.throwing) {
+            this._startRivalThrow(r);
+          }
+        }
         this._playAudio('unlock');
         this._playAudio('playFlap', Math.floor(this.player.stamina / this.phys.flapCost), this.phys.maxFlaps);
         this._transitionPhase(PHASES.THROWING);
         if (this.cb.onLaunchDone) this.cb.onLaunchDone();
-        if (this.cb.onTicker) this.cb.onTicker('HUUP! Para pajoki mengayunkan lengan dan melempar itik ke udara!');
+        if (this.cb.onTicker) this.cb.onTicker('HUUP! Pajoki mengayunkan lengan dan melempar itiakmu ke udara!');
         return { ok: true, quality: this.launchQuality, ratio: this.launchPowerRatio, phase: this.phase };
       }
 
@@ -799,7 +819,8 @@
 
       this.player.vy = -this.phys.liftBoost;
       this.player.stamina = Math.max(0, this.player.stamina - this.phys.flapCost);
-      this.player.flapPhase += 1.6;
+      this.player.flapBurstTimer = 0.30;
+      this.player.flapPhase = Math.PI * 0.72;
       this.telemetry.flapsUsed += 1;
       this._playAudio('playFlap', Math.floor(this.player.stamina / this.phys.flapCost), this.phys.maxFlaps);
       return {
@@ -864,11 +885,137 @@
       return { ok, effect: this.duckBuild.turboEffect, turboUsed: this.telemetry.turboUsed };
     }
 
+    _startRivalThrow(r) {
+      if (!r || r.thrower.released || r.throwing) return;
+      r.throwing = true;
+      r.throwTimer = 0;
+      r.startSwing = r.thrower.swing;
+    }
+
+    _releaseRival(r) {
+      if (!r || r.thrower.released) return;
+      r.thrower.released = true;
+      r.thrower.swing = 1.0;
+      r.throwing = false;
+      r.distM = (r.screenX - PLAYER_SCREEN_X) / METERS_TO_PX;
+      const rQual = r.launchQualityMin + this._rng() * (r.launchQualityMax - r.launchQualityMin);
+      r.speedMps = r.phys.launchSpeedBase * rQual;
+      r.launchBoostTimer = r.phys.launchMomentumSec * (rQual >= 1.08 ? 1.05 : 0.9);
+      r.vy = -(r.phys.launchVyBase * Math.min(1.06, rQual));
+      this.spawnParticles(r.screenX, r.y, 7, ['#fef3c7', r.bandColor || '#38bdf8']);
+    }
+
+    _updateRivalFlight(r, dt, allowRubberBand = true) {
+      if (!r || !r.thrower.released) return;
+      if (r.launchBoostTimer > 0) {
+        r.launchBoostTimer = Math.max(0, r.launchBoostTimer - dt);
+      }
+      if (r.boostTimer > 0) {
+        r.boostTimer = Math.max(0, r.boostTimer - dt);
+      } else if (r.finishTimeMs === null) {
+        r.boostCooldown -= dt;
+        if (r.boostCooldown <= 0) {
+          r.boostTimer = r.phys.turboDuration;
+          r.boostCooldown = r.boostCooldownMin + this._rng() * r.boostCooldownSpread;
+        }
+      }
+      const rWindEffect =
+        this.currentWind < 0 ? this.currentWind * r.phys.headwindFactor : this.currentWind * r.phys.tailwindFactor;
+      const boostBonus = r.boostTimer > 0 ? r.phys.turboSpeedAdd * 0.80 : 0;
+      const gap = this.player.distM - r.distM;
+      const rubber = allowRubberBand
+        ? gap > 0
+          ? Math.min(2.0, gap * 0.03)
+          : this._playerHasPoorBuild
+            ? 0
+            : Math.max(-1.2, gap * 0.02)
+        : 0;
+      const wave = Math.sin(this.time * 2.1 + r.phaseSeed) * 1.1;
+      const rTargetSpeed = (r.phys.baseCruise + rWindEffect) * r.paceFactor + boostBonus + rubber + wave;
+      const rDragLerp = r.launchBoostTimer > 0 && r.speedMps > rTargetSpeed ? 1.15 : r.phys.accelRate;
+      r.speedMps = Math.max(12, r.speedMps + (rTargetSpeed - r.speedMps) * Math.min(1, dt * rDragLerp));
+
+      if (r.finishTimeMs === null) {
+        r.distM += r.speedMps * dt;
+        if (r.distM >= COURSE_METERS) {
+          r.finishTimeMs = Math.round(this.raceElapsed * 1000);
+          r.distM = COURSE_METERS;
+          if (!r.finishAnnounced) {
+            r.finishAnnounced = true;
+            if (this.cb.onTicker) {
+              this.cb.onTicker(`🏁 ${r.name} sudah melewati garis finis (${(r.finishTimeMs / 1000).toFixed(2)} dtk)!`);
+            }
+          }
+        }
+      } else if (r.distM < COURSE_METERS + 36) {
+        // Meluncur halus melewati garis finis agar visual tidak berhenti mendadak
+        r.distM += Math.min(r.speedMps, 18) * dt;
+      }
+
+      const targetY = 230 + Math.sin(this.time * 1.8 + r.phaseSeed * 2) * 115;
+      r.vy += (targetY - r.y) * 5.2 * dt;
+      r.vy *= Math.pow(0.18, dt);
+      r.y += r.vy * dt;
+      r.flapPhase += dt * (r.boostTimer > 0 ? 18 : 13);
+    }
+
+    _updateRivalsDuringStart(dt) {
+      for (const r of this.rivals) {
+        if (r.thrower.released) {
+          this._updateRivalFlight(r, dt, false);
+          continue;
+        }
+        if (this.startSignalFired && !r.throwing && this.time >= this.startSignalTime + r.launchDelay) {
+          this._startRivalThrow(r);
+        }
+        if (r.throwing) {
+          r.throwTimer = Math.min(1, r.throwTimer + dt / 0.24);
+          const eased = 1 - Math.pow(1 - r.throwTimer, 3);
+          r.thrower.swing = r.startSwing + (1.0 - r.startSwing) * eased;
+          const rHand = this._getHandPos(r.thrower.baseX, r.thrower.baseY, r.thrower.scale, r.thrower.swing);
+          r.screenX = rHand.x;
+          r.y = rHand.y;
+          r.flapPhase += dt * 15;
+          if (r.throwTimer >= 1) {
+            this._releaseRival(r);
+          }
+        } else {
+          r.thrower.swing = -0.45 + Math.sin(this.time * 3.2 + r.phaseSeed) * 0.25;
+          const rHand = this._getHandPos(r.thrower.baseX, r.thrower.baseY, r.thrower.scale, r.thrower.swing);
+          r.screenX = rHand.x;
+          r.y = rHand.y;
+          r.flapPhase += dt * 6;
+        }
+      }
+    }
+
+    finishLeftAtStart() {
+      if (this._raceEndedEmitted) return;
+      this.eliminated = true;
+      this.leftAtStart = true;
+      this.player.speedMps = 0;
+      this.player.vy = 0;
+      this.addPopup('TERTINGGAL DI GARIS START!', 340, 220, '#ef4444');
+      this._playAudio('setRaceBgmBoost', false);
+      if (this._audio && typeof this._audio.playExclusiveFinishAudio === 'function') {
+        this._audio.playExclusiveFinishAudio('lose');
+      } else {
+        this._playAudio('stopBGM');
+        this._playAudio('clearVoiceQueue', true);
+        this._playAudio('playFinish', false);
+      }
+      if (this.cb.onTicker) {
+        this.cb.onTicker(`Semua itiak lawan sudah finis duluan! ${this.duckBuild.duckName} tertinggal di garis start.`);
+      }
+      this._transitionPhase(PHASES.ELIMINATED);
+      this._emitEndTelemetry(950);
+    }
+
     getPlayerRank() {
       if (this.eliminated || this.phase === PHASES.ELIMINATED) return 4;
       let rank = 1;
       for (const r of this.rivals) {
-        if (r.distM > this.player.distM) rank += 1;
+        if (r.finishTimeMs !== null || r.distM > this.player.distM) rank += 1;
       }
       return rank;
     }
@@ -922,6 +1069,22 @@
           this.launchDir = 1;
         }
 
+        // Begitu aba-aba "1... 2... 3... LAPEH!" lewat, itiak lawan langsung terbang duluan tanpa menunggu pemain!
+        if (!this.startSignalFired && this.time >= this.startSignalTime) {
+          this.startSignalFired = true;
+          this.raceClockStarted = true;
+          this.addPopup('LAPEH! LAWAN SUDAH TERBANG!', 360, 230, '#fde047');
+          this._playAudio('playQuack');
+          this._playAudio('startBGM');
+          if (this.cb.onTicker) {
+            this.cb.onTicker('LAPEH! Itiak lawan sudah terbang duluan — tekan SPASI sekarang untuk menyusul!');
+          }
+        }
+
+        if (this.raceClockStarted) {
+          this.raceElapsed += dt;
+        }
+
         this.playerThrower.swing = -0.85 + this.launchMeter * 0.75;
         const pHand = this._getHandPos(
           this.playerThrower.baseX,
@@ -931,14 +1094,17 @@
         );
         this.player.screenX = pHand.x;
         this.player.y = pHand.y;
-        this.player.flapPhase += dt * 4;
+        this.player.flapPhase += dt * 7;
 
-        for (const r of this.rivals) {
-          r.thrower.swing = -0.45 + Math.sin(this.time * 3.2 + r.phaseSeed) * 0.25;
-          const rHand = this._getHandPos(r.thrower.baseX, r.thrower.baseY, r.thrower.scale, r.thrower.swing);
-          r.screenX = rHand.x;
-          r.y = rHand.y;
-          r.flapPhase += dt * 4;
+        this._updateRivalsDuringStart(dt);
+
+        // Jika pemain terlalu lama di garis start sampai semua AI menyelesaikan 1000m, akhiri balapan secara alami
+        if (this.rivals.every((r) => r.finishTimeMs !== null)) {
+          this.allRivalsFinishedTimer += dt;
+          if (this.allRivalsFinishedTimer >= 1.2) {
+            this.finishLeftAtStart();
+            return;
+          }
         }
 
         this.emitHud();
@@ -946,6 +1112,9 @@
       }
 
       if (this.phase === PHASES.THROWING) {
+        if (this.raceClockStarted) {
+          this.raceElapsed += dt;
+        }
         this.throwTimer = Math.min(1, this.throwTimer + dt / 0.26);
         const eased = 1 - Math.pow(1 - this.throwTimer, 3);
         const startSwing = (this.pendingLaunch && this.pendingLaunch.startSwing) ?? -0.5;
@@ -959,15 +1128,10 @@
         );
         this.player.screenX = pHand.x;
         this.player.y = pHand.y;
-        this.player.flapPhase += dt * 12;
+        this.player.flapPhase += dt * 16;
 
-        for (const r of this.rivals) {
-          r.thrower.swing = -0.45 + (1.0 - -0.45) * eased;
-          const rHand = this._getHandPos(r.thrower.baseX, r.thrower.baseY, r.thrower.scale, r.thrower.swing);
-          r.screenX = rHand.x;
-          r.y = rHand.y;
-          r.flapPhase += dt * 12;
-        }
+        // Rival yang sudah terbang duluan tetap melaju (TIDAK di-reset kembali ke tangan pajoki!)
+        this._updateRivalsDuringStart(dt);
 
         if (this.throwTimer >= 1) {
           const { perfect, good, quality } = this.pendingLaunch;
@@ -976,15 +1140,14 @@
           this.player.screenX = PLAYER_SCREEN_X;
           this.player.speedMps = this.phys.launchSpeedBase * quality;
           this.player.vy = -this.phys.launchVyBase * quality;
+          this.player.flapBurstTimer = 0.35;
           this.launchBoostTimer = this.phys.launchMomentumSec * (perfect ? 1.15 : 0.9);
+          this.raceClockStarted = true;
 
           for (const r of this.rivals) {
-            r.thrower.released = true;
-            r.distM = (r.screenX - PLAYER_SCREEN_X) / METERS_TO_PX;
-            const rQual = r.launchQualityMin + this._rng() * (r.launchQualityMax - r.launchQualityMin);
-            r.speedMps = r.phys.launchSpeedBase * rQual;
-            r.launchBoostTimer = r.phys.launchMomentumSec * (rQual >= 1.08 ? 1.05 : 0.9);
-            r.vy = -(r.phys.launchVyBase * Math.min(1.06, rQual));
+            if (!r.thrower.released) {
+              this._releaseRival(r);
+            }
           }
 
           if (perfect) {
@@ -1008,14 +1171,15 @@
       }
 
       if (this.phase === PHASES.FINISHED) {
-        this.player.flapPhase += dt * 5;
+        this.player.flapPhase += dt * 7;
         return;
       }
 
       if (this.phase === PHASES.ELIMINATED) {
         for (const r of this.rivals) {
-          r.distM += r.speedMps * dt;
-          r.flapPhase += dt * 10;
+          if (r.thrower.released) {
+            this._updateRivalFlight(r, dt, false);
+          }
         }
         return;
       }
@@ -1095,40 +1259,14 @@
         p.vy = -180;
       }
 
-      p.flapPhase += dt * (p.vy < 0 ? 15 : 5);
+      if (p.flapBurstTimer > 0) p.flapBurstTimer = Math.max(0, p.flapBurstTimer - dt);
+      const flapSpeed = p.flapBurstTimer > 0 ? 22 : p.vy < 0 ? 16 : 9.5;
+      p.flapPhase += dt * flapSpeed;
 
       // Update 3 Stat-Driven Rival AI Ducks (physics, wind parity, tactical turbo & subtle rubber-banding)
       for (const r of this.rivals) {
-        if (r.launchBoostTimer > 0) {
-          r.launchBoostTimer = Math.max(0, r.launchBoostTimer - dt);
-        }
-        if (r.boostTimer > 0) {
-          r.boostTimer = Math.max(0, r.boostTimer - dt);
-        } else {
-          r.boostCooldown -= dt;
-          if (r.boostCooldown <= 0) {
-            r.boostTimer = r.phys.turboDuration;
-            r.boostCooldown = r.boostCooldownMin + this._rng() * r.boostCooldownSpread;
-          }
-        }
-        const rWindEffect =
-          this.currentWind < 0 ? this.currentWind * r.phys.headwindFactor : this.currentWind * r.phys.tailwindFactor;
-        const boostBonus = r.boostTimer > 0 ? r.phys.turboSpeedAdd * 0.80 : 0;
-        const gap = p.distM - r.distM;
-        const rubber = gap > 0 ? Math.min(2.0, gap * 0.03) : this._playerHasPoorBuild ? 0 : Math.max(-1.2, gap * 0.02);
-        const wave = Math.sin(this.time * 2.1 + r.phaseSeed) * 1.1;
-        const rTargetSpeed = (r.phys.baseCruise + rWindEffect) * r.paceFactor + boostBonus + rubber + wave;
-        const rDragLerp = r.launchBoostTimer > 0 && r.speedMps > rTargetSpeed ? 1.15 : r.phys.accelRate;
-        r.speedMps = Math.max(12, r.speedMps + (rTargetSpeed - r.speedMps) * Math.min(1, dt * rDragLerp));
-        r.distM += r.speedMps * dt;
-        if (r.finishTimeMs === null && r.distM >= COURSE_METERS) {
-          r.finishTimeMs = Math.round(this.raceElapsed * 1000);
-        }
-        const targetY = 230 + Math.sin(this.time * 1.8 + r.phaseSeed * 2) * 115;
-        r.vy += (targetY - r.y) * 5.2 * dt;
-        r.vy *= Math.pow(0.18, dt);
-        r.y += r.vy * dt;
-        r.flapPhase += dt * (r.boostTimer > 0 ? 15 : 10);
+        if (!r.thrower.released) this._releaseRival(r);
+        this._updateRivalFlight(r, dt, true);
       }
 
       // Check entities & collisions
@@ -1480,6 +1618,7 @@
         obstaclesDeflected: this.telemetry.obstaclesDeflected,
         turboUsed: this.telemetry.turboUsed,
         eliminated: isEliminated,
+        leftAtStart: Boolean(this.leftAtStart),
         won,
 
         // Server / UI compatibility fields
@@ -1524,6 +1663,8 @@
         raceDistance: COURSE_METERS,
         launchMeter: this.launchMeter,
         launchQuality: this.launchQuality,
+        startSignalFired: this.startSignalFired,
+        rivalsFinishedCount: this.rivals.filter((r) => r.finishTimeMs !== null).length,
         throwProgress: this.throwTimer,
         rank: this.getPlayerRank(),
         distance: distM,
@@ -1562,6 +1703,7 @@
         particles: this.particles,
         phase: this.phase,
         rank: this.getPlayerRank(),
+        startSignalFired: this.startSignalFired,
         launchMeter: this.launchMeter,
         sweetHalfWidth: this.phys.sweetHalfWidth,
         currentWind: this.currentWind,

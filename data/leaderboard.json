@@ -24,6 +24,18 @@
     "createdAt": "2026-12-19T13:00:52.340Z"
   },
   {
+    "id": "rec-c0ef9ee5",
+    "playerName": "Pajoki Kamu",
+    "duckName": "Si Kumbang Harau",
+    "recipe": "Lado hijau Payakumbuh, jahe merah hangat, dan madu hutan Lembah Harau",
+    "turboName": "Kilek Lado Payakumbuh",
+    "timeMs": 1520,
+    "timeSeconds": 1.52,
+    "rank": 1,
+    "source": "local-ai",
+    "createdAt": "2026-12-19T15:11:58.193Z"
+  },
+  {
     "id": "rec-b0b0a379",
     "playerName": "Pajoki Kamu",
     "duckName": "Si Kumbang Harau",
@@ -46,17 +58,5 @@
     "rank": 1,
     "source": "local-ai",
     "createdAt": "2026-12-19T12:48:30.901Z"
-  },
-  {
-    "id": "rec-037fff1a",
-    "playerName": "Pajoki Kamu",
-    "duckName": "Si Kumbang Harau",
-    "recipe": "Lado hijau Payakumbuh, jahe merah hangat, dan madu hutan Lembah Harau",
-    "turboName": "Kilek Lado Payakumbuh",
-    "timeMs": 1537,
-    "timeSeconds": 1.54,
-    "rank": 1,
-    "source": "local-ai",
-    "createdAt": "2026-12-19T12:55:06.328Z"
   }
 ]
