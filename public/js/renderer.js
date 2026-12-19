@@ -71,6 +71,81 @@
     },
   });
 
+  const SPRITE_MANIFEST = Object.freeze({
+    bgHarau: '/images/game/bg-harau.png',
+    pajoki1: '/images/game/pajoki-1.png',
+    pajoki2: '/images/game/pajoki-2.png',
+    pajoki3: '/images/game/pajoki-3.png',
+    pajoki4: '/images/game/pajoki-4.png',
+    itik1: '/images/game/itik-1.png',
+    itik2: '/images/game/itik-2.png',
+    itik3: '/images/game/itik-3.png',
+    itik4: '/images/game/itik-4.png',
+    npc1: '/images/game/npc-1.png',
+    npc2: '/images/game/npc-2.png',
+    npc3: '/images/game/npc-3.png',
+    npc4: '/images/game/npc-4.png',
+    npc5: '/images/game/npc-5.png',
+    scarecrow: '/images/game/item-scarecrow.png',
+    kite: '/images/game/item-kite.png',
+    chili: '/images/game/item-chili.png',
+  });
+
+  const NPC_SPRITE_KEYS = Object.freeze(['npc1', 'npc2', 'npc3', 'npc4', 'npc5']);
+
+  let sharedSpriteStore = null;
+
+  function createSpriteStore() {
+    const store = Object.create(null);
+    const hasImageCtor = typeof Image === 'function';
+    if (!hasImageCtor) return store;
+
+    for (const [key, url] of Object.entries(SPRITE_MANIFEST)) {
+      try {
+        const img = new Image();
+        img.decoding = 'async';
+        img.src = url;
+        store[key] = img;
+      } catch {
+        // Fallback silently to vector graphics when Image loading fails
+      }
+    }
+    return store;
+  }
+
+  function getSharedSpriteStore() {
+    if (!sharedSpriteStore) {
+      sharedSpriteStore = createSpriteStore();
+    }
+    return sharedSpriteStore;
+  }
+
+  function isSpriteReady(img) {
+    return Boolean(
+      img &&
+      img.complete === true &&
+      Number(img.naturalWidth) > 0 &&
+      Number(img.naturalHeight) > 0
+    );
+  }
+
+  function resolvePlayerDuckSpriteKey(duckBuild) {
+    const src = duckBuild && typeof duckBuild === 'object' ? duckBuild : {};
+    const app = src.appearance && typeof src.appearance === 'object' ? src.appearance : {};
+    const primary = String(src.primaryColor || app.primaryColor || '').trim().toLowerCase();
+    const turboEffect = String(src.turboEffect || (src.turboSkill && src.turboSkill.effect) || '').trim().toLowerCase();
+
+    if (/^#(1f2937|18181b|1e3a8a|0f172a|111827|27272a)/.test(primary)) return 'itik2';
+    if (/^#(991b1b|dc2626|b91c1c|7f1d1d|ef4444)/.test(primary)) return 'itik1';
+    if (/^#(065f46|15803d|166534|52525b|047857)/.test(primary)) return 'itik3';
+    if (/^#(78350f|92400e|b45309|a16207)/.test(primary)) return 'itik4';
+
+    if (turboEffect === 'shield') return 'itik3';
+    if (turboEffect === 'lift') return 'itik1';
+    if (turboEffect === 'speed') return 'itik2';
+    return 'itik4';
+  }
+
   const SPECTATOR_TEMPLATES = Object.freeze([
     { role: 'deta-flag', shirt: '#dc2626', accent: '#eab308', hat: '#18181b', skin: '#d97706', hasFlag: true, phaseOffset: 0.0, scale: 1.0, jumpAmp: 7 },
     { role: 'tikuluak', shirt: '#7c2d12', accent: '#facc15', hat: '#b91c1c', skin: '#e09f5a', hasFlag: false, phaseOffset: 1.1, scale: 0.96, jumpAmp: 5 },
@@ -290,6 +365,13 @@
         pixelsPerMeter: num(options.pixelsPerMeter, num(options.metersToPx, VIEWPORT.pixelsPerMeter)),
         playerScreenX: num(options.playerScreenX, VIEWPORT.playerScreenX),
       };
+
+      this._sprites = options.sprites && typeof options.sprites === 'object' ? options.sprites : getSharedSpriteStore();
+    }
+
+    _getSprite(key) {
+      const img = this._sprites && this._sprites[key];
+      return isSpriteReady(img) ? img : null;
     }
 
     setContext(canvasOrCtx) {
@@ -331,11 +413,16 @@
         ctx.translate(shakeX, shakeY);
       }
 
-      this._drawSkyAndSun(ctx, cond, animTime);
-      this._drawHarauCliffs(ctx, cameraX, animTime, cond);
-      this._drawRumahGadang(ctx, cameraX);
-      this._drawSawahAndSpectators(ctx, cameraX, animTime, phase, metersToPx);
-      this._drawStartStageAndThrowers(ctx, safeState, cameraX, animTime);
+      const bgImg = this._getSprite('bgHarau');
+      if (bgImg) {
+        this._drawPanoramaBackdrop(ctx, bgImg, cond, animTime, playerDistM, finishWorldX, cameraX, metersToPx, phase);
+      } else {
+        this._drawSkyAndSun(ctx, cond, animTime);
+        this._drawHarauCliffs(ctx, cameraX, animTime, cond);
+        this._drawRumahGadang(ctx, cameraX);
+        this._drawSawahAndSpectators(ctx, cameraX, animTime, phase, metersToPx);
+      }
+      this._drawStartStageAndThrowers(ctx, safeState, cameraX, animTime, Boolean(bgImg));
       this._drawFinishGate(ctx, finishWorldX, playerDistM, metersToPx, animTime);
       this._drawEntities(ctx, safeState.entities, playerDistM, metersToPx, animTime);
       this._drawDucks(ctx, safeState, playerDistM, metersToPx, cameraX, animTime);
@@ -352,6 +439,191 @@
 
       ctx.restore();
       return true;
+    }
+
+    _drawPanoramaBackdrop(ctx, bgImg, cond, animTime, playerDistM, finishWorldX, cameraX, metersToPx, phase) {
+      const w = this.viewport.width;
+      const h = this.viewport.height;
+      const gY = this.viewport.groundY;
+      const pal = WEATHER_PALETTES[cond] || WEATHER_PALETTES.cerah;
+
+      // Upper sky blending seamlessly into bg-harau top (#7dd3fc)
+      const grad = ctx.createLinearGradient(0, 0, 0, 165);
+      grad.addColorStop(0, cond === 'cerah' ? '#38bdf8' : pal.skyTop);
+      grad.addColorStop(1, '#7dd3fc');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, 170);
+
+      // Subtle sun disc & clouds above the cliffs
+      if (cond === 'cerah' || cond === 'berangin') {
+        ctx.save();
+        ctx.globalAlpha = cond === 'berangin' ? 0.45 : 0.85;
+        ctx.fillStyle = pal.sunColor;
+        ctx.beginPath();
+        ctx.arc(1055, 74, 34, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      const bgH = 608;
+      const bgY = h - bgH;
+      const ratio = bgH / Math.max(1, num(bgImg.naturalHeight, 384));
+      const bgW = Math.max(w, Math.round(num(bgImg.naturalWidth, 3072) * ratio));
+      const progress = clamp(playerDistM / Math.max(100, finishWorldX), 0, 1, 0);
+      const maxPan = Math.max(0, bgW - w);
+      const bgX = -progress * maxPan;
+
+      ctx.drawImage(bgImg, bgX, bgY, bgW, bgH);
+
+      if (cond === 'gerimis' || cond === 'kabut' || cond === 'berangin') {
+        ctx.save();
+        ctx.fillStyle =
+          cond === 'gerimis'
+            ? 'rgba(30, 41, 59, 0.24)'
+            : cond === 'kabut'
+              ? 'rgba(226, 232, 240, 0.22)'
+              : 'rgba(15, 23, 42, 0.08)';
+        ctx.fillRect(0, 0, w, h);
+        ctx.restore();
+      }
+
+      // Distance meter markers along the dirt pematang
+      ctx.save();
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      for (let m = 0; m <= 1000; m += 100) {
+        const mx = VIEWPORT.playerScreenX + m * metersToPx - cameraX;
+        if (mx < -60 || mx > w + 60) continue;
+        ctx.fillStyle = '#fef3c7';
+        ctx.fillRect(mx - 1, gY + 6, 2, 14);
+        ctx.fillStyle = '#18181b';
+        ctx.fillText(`${m}m`, mx + 1, gY + 35);
+        ctx.fillStyle = '#fde68a';
+        ctx.fillText(`${m}m`, mx, gY + 34);
+      }
+      ctx.restore();
+
+      // Animated cheering spectators along the foreground grass berm behind the dirt track
+      this._drawSpectatorsOnPematang(ctx, cameraX, animTime, phase, 568);
+    }
+
+    _drawSpectatorsOnPematang(ctx, cameraX, animTime, phase, embY) {
+      const w = this.viewport.width;
+      const specSpacing = 82;
+      const worldParallax = cameraX * 0.85;
+      const firstIndex = Math.floor((worldParallax - 120) / specSpacing);
+      const lastIndex = Math.ceil((worldParallax + w + 120) / specSpacing);
+      const energy = phase === 'finished' ? 1.45 : phase === 'racing' || phase === 'throwing' ? 1.2 : 0.95;
+      const stageClearMin = 70 - cameraX;
+      const stageClearMax = 305 - cameraX;
+
+      for (let idx = firstIndex; idx <= lastIndex; idx += 1) {
+        const screenX = idx * specSpacing - worldParallax;
+        if (screenX > stageClearMin && screenX < stageClearMax) continue;
+
+        const tpl = SPECTATOR_TEMPLATES[((idx % SPECTATOR_TEMPLATES.length) + SPECTATOR_TEMPLATES.length) % SPECTATOR_TEMPLATES.length];
+        const bob = Math.abs(Math.sin(animTime * 6.4 * energy + tpl.phaseOffset + idx * 0.7)) * tpl.jumpAmp * energy;
+        const cheerArm = Math.sin(animTime * 8.5 * energy + tpl.phaseOffset + idx) * 10;
+        const baseY = embY - 2 - bob;
+
+        const npcKey = NPC_SPRITE_KEYS[((idx % NPC_SPRITE_KEYS.length) + NPC_SPRITE_KEYS.length) % NPC_SPRITE_KEYS.length];
+        const npcImg = this._getSprite(npcKey);
+
+        ctx.save();
+        if (npcImg) {
+          // Ground shadow stays anchored on the berm while spectator jumps
+          ctx.fillStyle = 'rgba(24, 24, 27, 0.25)';
+          ctx.beginPath();
+          ctx.ellipse(screenX, embY, 15 * tpl.scale, 5 * tpl.scale, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          const sway = Math.sin(animTime * 5.2 * energy + tpl.phaseOffset + idx) * 0.06;
+          const stretchY = 1 + Math.sin(animTime * 6.4 * energy + tpl.phaseOffset) * 0.03;
+          const stretchX = 1 / stretchY;
+          const dh = 70 * tpl.scale;
+          const dw = dh * (num(npcImg.naturalWidth, 125) / Math.max(1, num(npcImg.naturalHeight, 200)));
+
+          ctx.translate(screenX, baseY);
+          ctx.rotate(sway);
+          ctx.scale(stretchX, stretchY);
+          ctx.drawImage(npcImg, -dw * 0.5, -dh, dw, dh);
+
+          if (tpl.hasFlag) {
+            ctx.strokeStyle = '#78350f';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(dw * 0.38, -dh * 0.38);
+            ctx.lineTo(dw * 0.48, -dh * 0.85 - cheerArm * 0.35);
+            ctx.stroke();
+            drawWavingMarawaFlag(ctx, dw * 0.48, -dh * 0.85 - cheerArm * 0.35, 16, 11, animTime, tpl.phaseOffset + idx);
+          }
+          ctx.restore();
+          continue;
+        }
+
+        ctx.translate(screenX, baseY);
+        ctx.scale(tpl.scale, tpl.scale);
+
+        ctx.fillStyle = '#1f2937';
+        ctx.fillRect(-6, -6, 5, 8);
+        ctx.fillRect(1, -6, 5, 8);
+
+        ctx.fillStyle = tpl.shirt;
+        roundedRectPath(ctx, -8, -28, 16, 22, 4);
+        ctx.fill();
+        ctx.fillStyle = tpl.accent;
+        ctx.fillRect(-8, -13, 16, 4);
+
+        if (tpl.role === 'tikuluak' || tpl.role === 'uni-selendang') {
+          ctx.strokeStyle = tpl.accent;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(-7, -27);
+          ctx.lineTo(7, -11);
+          ctx.stroke();
+        }
+
+        if (tpl.role === 'gandang') {
+          ctx.fillStyle = '#78350f';
+          roundedRectPath(ctx, -10, -18, 20, 10, 3);
+          ctx.fill();
+          ctx.fillStyle = '#fef3c7';
+          ctx.fillRect(-10, -18, 3, 10);
+          ctx.fillRect(7, -18, 3, 10);
+        }
+
+        ctx.strokeStyle = tpl.skin;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(-7, -23);
+        ctx.lineTo(-14, -34 + cheerArm * 0.45);
+        ctx.moveTo(7, -23);
+        ctx.lineTo(14, -36 - cheerArm * 0.55);
+        ctx.stroke();
+
+        ctx.fillStyle = tpl.skin;
+        ctx.beginPath();
+        ctx.arc(0, -35, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (tpl.role === 'tikuluak' || tpl.role === 'uni-selendang') {
+          drawTikuluak(ctx, 0, -39, 0.85, tpl.hat, tpl.accent);
+        } else {
+          drawMinangDeta(ctx, 0, -40, 0.72, tpl.hat, tpl.accent);
+        }
+
+        if (tpl.hasFlag) {
+          ctx.strokeStyle = '#fef3c7';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(14, -36 - cheerArm * 0.55);
+          ctx.lineTo(18, -58 - cheerArm * 0.4);
+          ctx.stroke();
+          drawWavingMarawaFlag(ctx, 17, -58 - cheerArm * 0.4, 16, 11, animTime, tpl.phaseOffset + idx);
+        }
+
+        ctx.restore();
+      }
     }
 
     _drawSkyAndSun(ctx, cond, animTime) {
@@ -602,87 +874,7 @@
       ctx.fillRect(0, embY - 3, w, 5);
 
       // Animated spectators along the pematang sawah (skip start stage zone so 4 pajoki stay clear)
-      const specSpacing = 82;
-      const worldParallax = cameraX * 0.85;
-      const firstIndex = Math.floor((worldParallax - 120) / specSpacing);
-      const lastIndex = Math.ceil((worldParallax + w + 120) / specSpacing);
-      const energy = phase === 'finished' ? 1.45 : phase === 'racing' || phase === 'throwing' ? 1.2 : 0.95;
-      const stageClearMin = 75 - cameraX;
-      const stageClearMax = 305 - cameraX;
-
-      for (let idx = firstIndex; idx <= lastIndex; idx += 1) {
-        const screenX = idx * specSpacing - worldParallax;
-        if (screenX > stageClearMin && screenX < stageClearMax) continue;
-
-        const tpl = SPECTATOR_TEMPLATES[((idx % SPECTATOR_TEMPLATES.length) + SPECTATOR_TEMPLATES.length) % SPECTATOR_TEMPLATES.length];
-        const bob = Math.abs(Math.sin(animTime * 6.4 * energy + tpl.phaseOffset + idx * 0.7)) * tpl.jumpAmp * energy;
-        const cheerArm = Math.sin(animTime * 8.5 * energy + tpl.phaseOffset + idx) * 10;
-        const baseY = embY - 2 - bob;
-
-        ctx.save();
-        ctx.translate(screenX, baseY);
-        ctx.scale(tpl.scale, tpl.scale);
-
-        ctx.fillStyle = '#1f2937';
-        ctx.fillRect(-6, -6, 5, 8);
-        ctx.fillRect(1, -6, 5, 8);
-
-        ctx.fillStyle = tpl.shirt;
-        roundedRectPath(ctx, -8, -28, 16, 22, 4);
-        ctx.fill();
-        ctx.fillStyle = tpl.accent;
-        ctx.fillRect(-8, -13, 16, 4);
-
-        if (tpl.role === 'tikuluak' || tpl.role === 'uni-selendang') {
-          ctx.strokeStyle = tpl.accent;
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.moveTo(-7, -27);
-          ctx.lineTo(7, -11);
-          ctx.stroke();
-        }
-
-        if (tpl.role === 'gandang') {
-          ctx.fillStyle = '#78350f';
-          roundedRectPath(ctx, -10, -18, 20, 10, 3);
-          ctx.fill();
-          ctx.fillStyle = '#fef3c7';
-          ctx.fillRect(-10, -18, 3, 10);
-          ctx.fillRect(7, -18, 3, 10);
-        }
-
-        ctx.strokeStyle = tpl.skin;
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(-7, -23);
-        ctx.lineTo(-14, -34 + cheerArm * 0.45);
-        ctx.moveTo(7, -23);
-        ctx.lineTo(14, -36 - cheerArm * 0.55);
-        ctx.stroke();
-
-        ctx.fillStyle = tpl.skin;
-        ctx.beginPath();
-        ctx.arc(0, -35, 6.5, 0, Math.PI * 2);
-        ctx.fill();
-
-        if (tpl.role === 'tikuluak' || tpl.role === 'uni-selendang') {
-          drawTikuluak(ctx, 0, -39, 0.85, tpl.hat, tpl.accent);
-        } else {
-          drawMinangDeta(ctx, 0, -40, 0.72, tpl.hat, tpl.accent);
-        }
-
-        if (tpl.hasFlag) {
-          ctx.strokeStyle = '#fef3c7';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.moveTo(14, -36 - cheerArm * 0.55);
-          ctx.lineTo(18, -58 - cheerArm * 0.4);
-          ctx.stroke();
-          drawWavingMarawaFlag(ctx, 17, -58 - cheerArm * 0.4, 16, 11, animTime, tpl.phaseOffset + idx);
-        }
-
-        ctx.restore();
-      }
+      this._drawSpectatorsOnPematang(ctx, cameraX, animTime, phase, embY);
 
       // Main sawah wetland & mud bed from embankment down to bottom (GROUND_Y = 635)
       const fieldGrad = ctx.createLinearGradient(0, embY + 14, 0, h);
@@ -719,41 +911,54 @@
       }
     }
 
-    _drawStartStageAndThrowers(ctx, state, cameraX, animTime) {
+    _drawStartStageAndThrowers(ctx, state, cameraX, animTime, hasPanoramaBg = false) {
       const stageLeftX = 80 - cameraX;
       if (stageLeftX < -360 || stageLeftX > this.viewport.width + 220) return;
 
       const gY = this.viewport.groundY;
       ctx.save();
 
-      // Bamboo start platform under the 4 throwers (x: 80..295 - cameraX, y: 514..635)
-      ctx.fillStyle = '#78350f';
-      roundedRectPath(ctx, stageLeftX, 578, 215, 22, 5);
-      ctx.fill();
-      ctx.fillStyle = '#b45309';
-      ctx.fillRect(stageLeftX, 578, 215, 5);
-      drawPucuakRabuangTrim(ctx, stageLeftX + 8, 586, 198, 8, '#eab308');
+      // Bamboo start platform under the 4 throwers (x: 80..295 - cameraX)
+      if (!hasPanoramaBg) {
+        ctx.fillStyle = '#78350f';
+        roundedRectPath(ctx, stageLeftX, 578, 215, 22, 5);
+        ctx.fill();
+        ctx.fillStyle = '#b45309';
+        ctx.fillRect(stageLeftX, 578, 215, 5);
+        drawPucuakRabuangTrim(ctx, stageLeftX + 8, 586, 198, 8, '#eab308');
 
-      ctx.fillStyle = '#451a03';
-      for (const bx of [14, 72, 134, 192]) {
-        ctx.fillRect(stageLeftX + bx, 600, 9, gY - 600);
+        ctx.fillStyle = '#451a03';
+        for (const bx of [14, 72, 134, 192]) {
+          ctx.fillRect(stageLeftX + bx, 600, 9, gY - 600);
+        }
+
+        const archX = 250 - cameraX;
+        ctx.fillStyle = '#18181b';
+        ctx.fillRect(stageLeftX + 12, 412, 7, 166);
+        ctx.fillRect(archX + 8, 402, 8, 176);
+        drawWavingMarawaFlag(ctx, stageLeftX - 16, 412, 28, 18, animTime, 0.5);
+        drawWavingMarawaFlag(ctx, archX + 16, 402, 36, 22, animTime, 1.4);
+
+        ctx.fillStyle = '#991b1b';
+        roundedRectPath(ctx, archX - 18, 406, 52, 20, 4);
+        ctx.fill();
+        ctx.fillStyle = '#fef3c7';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('START', archX + 8, 420);
+      } else {
+        const archX = 250 - cameraX;
+        ctx.fillStyle = 'rgba(153, 27, 27, 0.9)';
+        roundedRectPath(ctx, archX - 24, 392, 56, 20, 5);
+        ctx.fill();
+        ctx.strokeStyle = '#eab308';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.fillStyle = '#fef3c7';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('START', archX + 4, 406);
       }
-
-      // Start gate & twin Marawa flags
-      const archX = 250 - cameraX;
-      ctx.fillStyle = '#18181b';
-      ctx.fillRect(stageLeftX + 12, 412, 7, 166);
-      ctx.fillRect(archX + 8, 402, 8, 176);
-      drawWavingMarawaFlag(ctx, stageLeftX - 16, 412, 28, 18, animTime, 0.5);
-      drawWavingMarawaFlag(ctx, archX + 16, 402, 36, 22, animTime, 1.4);
-
-      ctx.fillStyle = '#991b1b';
-      roundedRectPath(ctx, archX - 18, 406, 52, 20, 4);
-      ctx.fill();
-      ctx.fillStyle = '#fef3c7';
-      ctx.font = 'bold 11px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('START', archX + 8, 420);
 
       const rivals = Array.isArray(state.rivals) ? state.rivals : [];
       const playerThrower = state.playerThrower || {
@@ -769,9 +974,11 @@
       const throwers = [];
       rivals.forEach((r, idx) => {
         if (r && r.thrower) {
+          const spriteKey = r.isNemesis || idx === 2 ? 'pajoki2' : idx === 0 ? 'pajoki1' : 'pajoki3';
           throwers.push({
             thrower: r.thrower,
             isPlayer: false,
+            spriteKey,
             label: r.isNemesis ? 'RIVAL' : `P${idx + 2}`,
           });
         }
@@ -779,6 +986,7 @@
       throwers.push({
         thrower: playerThrower,
         isPlayer: true,
+        spriteKey: 'pajoki4',
         label: 'PAJOKI KAMU',
       });
       throwers.sort((a, b) => num(a.thrower.baseY, 550) - num(b.thrower.baseY, 550));
@@ -788,16 +996,82 @@
         const sc = Math.max(0.5, num(t.scale, 1));
         const px = num(t.baseX, 205) - cameraX;
         const py = num(t.baseY, 580);
-        const hand = getThrowerHandPos(px, py, sc, num(t.swing, -0.45));
+        const sw = num(t.swing, -0.45);
+        const hand = getThrowerHandPos(px, py, sc, sw);
         const tunicColor = entry.isPlayer ? '#dc2626' : t.shirtColor || '#1d4ed8';
+        const pajokiImg = this._getSprite(entry.spriteKey);
 
         if (entry.isPlayer) {
           ctx.save();
-          ctx.fillStyle = 'rgba(250, 204, 21, 0.22)';
+          ctx.fillStyle = 'rgba(250, 204, 21, 0.28)';
           ctx.beginPath();
-          ctx.ellipse(px, py - 46 * sc, 32 * sc, 54 * sc, 0, 0, Math.PI * 2);
+          ctx.ellipse(px, py - 52 * sc, 36 * sc, 60 * sc, 0, 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
+        }
+
+        if (pajokiImg) {
+          // Ground shadow under feet
+          ctx.save();
+          ctx.fillStyle = 'rgba(24, 24, 27, 0.32)';
+          ctx.beginPath();
+          ctx.ellipse(px, py, 24 * sc, 7 * sc, 0, 0, Math.PI * 2);
+          ctx.fill();
+
+          const leanAngle = clamp(sw * 0.16, -0.22, 0.24, 0);
+          const shiftX = sw * 7 * sc;
+          const dh = 116 * sc;
+          const dw = dh * (num(pajokiImg.naturalWidth, 130) / Math.max(1, num(pajokiImg.naturalHeight, 260)));
+
+          ctx.translate(px + shiftX, py);
+          ctx.rotate(leanAngle);
+          ctx.drawImage(pajokiImg, -dw * 0.5, -dh, dw, dh);
+          ctx.restore();
+
+          if (sw > 0.1) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(253, 224, 71, 0.72)';
+            ctx.lineWidth = 4 * sc;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(hand.shoulderX, hand.shoulderY);
+            ctx.lineTo(hand.x, hand.y);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          if (entry.isPlayer) {
+            const bounceY = Math.sin(animTime * 6) * 3;
+            const badgeY = py - 134 * sc + bounceY;
+            ctx.fillStyle = '#eab308';
+            roundedRectPath(ctx, px - 48, badgeY, 96, 22, 6);
+            ctx.fill();
+            ctx.strokeStyle = '#18181b';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            ctx.fillStyle = '#eab308';
+            ctx.beginPath();
+            ctx.moveTo(px - 6, badgeY + 22);
+            ctx.lineTo(px + 6, badgeY + 22);
+            ctx.lineTo(px, badgeY + 29);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = '#18181b';
+            ctx.font = 'bold 11px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('PAJOKI KAMU', px, badgeY + 15);
+          } else {
+            ctx.fillStyle = 'rgba(24, 24, 27, 0.76)';
+            roundedRectPath(ctx, px - 20, py - 120 * sc, 40, 14, 4);
+            ctx.fill();
+            ctx.fillStyle = '#f8fafc';
+            ctx.font = 'bold 9px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(entry.label, px, py - 110 * sc);
+          }
+          continue;
         }
 
         ctx.save();
@@ -984,34 +1258,51 @@
         } else if (item.type === 'chili') {
           const bob = Math.sin(animTime * 6 + num(item.m) * 0.2) * 5;
           ctx.translate(sx, iy + bob);
-          ctx.fillStyle = 'rgba(239, 68, 68, 0.25)';
+          ctx.fillStyle = 'rgba(239, 68, 68, 0.28)';
           ctx.beginPath();
-          ctx.arc(0, 0, 22, 0, Math.PI * 2);
+          ctx.arc(0, 0, 26, 0, Math.PI * 2);
           ctx.fill();
 
-          // Red chili pod
-          ctx.fillStyle = '#dc2626';
-          ctx.beginPath();
-          ctx.moveTo(-6, -10);
-          ctx.quadraticCurveTo(10, -4, 4, 15);
-          ctx.quadraticCurveTo(-10, 6, -6, -10);
-          ctx.closePath();
-          ctx.fill();
+          const chiliImg = this._getSprite('chili');
+          if (chiliImg) {
+            const tilt = Math.sin(animTime * 5 + num(item.m) * 0.3) * 0.1;
+            const dh = 56;
+            const dw = dh * (num(chiliImg.naturalWidth, 128) / Math.max(1, num(chiliImg.naturalHeight, 160)));
+            ctx.rotate(tilt);
+            ctx.drawImage(chiliImg, -dw * 0.5, -dh * 0.5, dw, dh);
+          } else {
+            // Red chili pod fallback
+            ctx.fillStyle = '#dc2626';
+            ctx.beginPath();
+            ctx.moveTo(-6, -10);
+            ctx.quadraticCurveTo(10, -4, 4, 15);
+            ctx.quadraticCurveTo(-10, 6, -6, -10);
+            ctx.closePath();
+            ctx.fill();
 
-          ctx.strokeStyle = '#16a34a';
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.moveTo(-4, -10);
-          ctx.lineTo(-1, -17);
-          ctx.stroke();
+            ctx.strokeStyle = '#16a34a';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(-4, -10);
+            ctx.lineTo(-1, -17);
+            ctx.stroke();
+          }
         } else if (item.type === 'padi') {
           const bob = Math.sin(animTime * 5 + num(item.m) * 0.2) * 5;
           ctx.translate(sx, iy + bob);
-          ctx.fillStyle = 'rgba(250, 204, 21, 0.25)';
+          ctx.fillStyle = 'rgba(250, 204, 21, 0.32)';
           ctx.beginPath();
-          ctx.arc(0, 0, 24, 0, Math.PI * 2);
+          ctx.arc(0, 0, 26, 0, Math.PI * 2);
           ctx.fill();
 
+          ctx.strokeStyle = '#18181b';
+          ctx.lineWidth = 5;
+          for (let a = -2; a <= 2; a += 1) {
+            ctx.beginPath();
+            ctx.moveTo(0, 14);
+            ctx.quadraticCurveTo(a * 5, -2, a * 7, -16);
+            ctx.stroke();
+          }
           ctx.strokeStyle = '#facc15';
           ctx.lineWidth = 3;
           for (let a = -2; a <= 2; a += 1) {
@@ -1021,7 +1312,10 @@
             ctx.stroke();
           }
           ctx.fillStyle = '#dc2626';
-          ctx.fillRect(-6, 3, 12, 4);
+          ctx.strokeStyle = '#18181b';
+          ctx.lineWidth = 1.5;
+          ctx.fillRect(-7, 3, 14, 5);
+          ctx.strokeRect(-7, 3, 14, 5);
         } else if (item.type === 'kite' || item.type === 'scarecrow') {
           this._drawObstacleShape(ctx, item.type, sx, iy, gY, animTime, false, num(item.m));
         }
@@ -1033,8 +1327,8 @@
       if (type === 'kite') {
         const swayX = isKnockedOut ? 0 : Math.sin(animTime * 3.2 + mSeed * 0.1) * 7;
         if (!isKnockedOut) {
-          ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+          ctx.lineWidth = 1.8;
           ctx.beginPath();
           ctx.moveTo(sx + swayX, sy + 18);
           ctx.lineTo(sx - 18, groundY);
@@ -1043,6 +1337,14 @@
 
         ctx.translate(sx + swayX, sy);
         if (!isKnockedOut) ctx.rotate(Math.sin(animTime * 3.2) * 0.12);
+
+        const kiteImg = this._getSprite('kite');
+        if (kiteImg) {
+          const dh = 98;
+          const dw = dh * (num(kiteImg.naturalWidth, 172) / Math.max(1, num(kiteImg.naturalHeight, 220)));
+          ctx.drawImage(kiteImg, -dw * 0.5, -dh * 0.44, dw, dh);
+          return;
+        }
 
         ctx.fillStyle = '#dc2626';
         ctx.beginPath();
@@ -1065,6 +1367,22 @@
       }
 
       // Scarecrow (orang-orangan sawah)
+      const scarecrowImg = this._getSprite('scarecrow');
+      if (scarecrowImg) {
+        const dh = 140;
+        const dw = dh * (num(scarecrowImg.naturalWidth, 204) / Math.max(1, num(scarecrowImg.naturalHeight, 240)));
+        if (isKnockedOut) {
+          ctx.drawImage(scarecrowImg, -dw * 0.5, -dh * 0.5, dw, dh);
+        } else {
+          ctx.save();
+          ctx.translate(sx, groundY + 4);
+          ctx.rotate(Math.sin(animTime * 2.2 + mSeed * 0.15) * 0.03);
+          ctx.drawImage(scarecrowImg, -dw * 0.5, -dh, dw, dh);
+          ctx.restore();
+        }
+        return;
+      }
+
       if (!isKnockedOut) {
         ctx.strokeStyle = '#78350f';
         ctx.lineWidth = 6;
@@ -1103,12 +1421,15 @@
       const duckBuild = state.duckBuild && typeof state.duckBuild === 'object' ? state.duckBuild : {};
       const turboEffect = duckBuild.turboEffect || 'speed';
       const rivals = Array.isArray(state.rivals) ? state.rivals : [];
+      const playerSpriteKey = resolvePlayerDuckSpriteKey(duckBuild);
+      const rivalPool = ['itik1', 'itik3', 'itik2', 'itik4'].filter((k) => k !== playerSpriteKey);
 
-      for (const r of rivals) {
-        if (!r) continue;
+      rivals.forEach((r, idx) => {
+        if (!r) return;
         const sx = inHands ? num(r.screenX, 180) - cameraX : VIEWPORT.playerScreenX + (num(r.distM, 0) - playerDistM) * metersToPx;
-        if (sx < -120 || sx > this.viewport.width + 120) continue;
+        if (sx < -120 || sx > this.viewport.width + 120) return;
         const sy = num(r.y, 300);
+        const spriteKey = r.spriteKey || rivalPool[idx % rivalPool.length];
         this._drawSingleDuck(ctx, {
           sx,
           sy,
@@ -1116,7 +1437,9 @@
           flapPhase: num(r.flapPhase, 0),
           primary: safeColor(r.bodyColor, '#a98467'),
           accent: safeColor(r.bandColor, '#0284c7'),
+          spriteKey,
           isPlayer: false,
+          isNemesis: Boolean(r.isNemesis),
           isStunned: false,
           isEliminated: false,
           isTurbo: num(r.boostTimer, 0) > 0,
@@ -1124,7 +1447,7 @@
           name: r.name || 'Rival',
           animTime,
         });
-      }
+      });
 
       const p = state.player && typeof state.player === 'object' ? state.player : null;
       if (p) {
@@ -1139,7 +1462,9 @@
             flapPhase: num(p.flapPhase, 0),
             primary: safeColor(duckBuild.primaryColor, '#1f2937'),
             accent: safeColor(duckBuild.accentColor, '#eab308'),
+            spriteKey: playerSpriteKey,
             isPlayer: true,
+            isNemesis: false,
             isStunned: num(p.stunTimer, 0) > 0,
             isEliminated: phase === 'eliminated',
             isTurbo: num(p.turboTimer, 0) > 0,
@@ -1152,31 +1477,32 @@
     }
 
     _drawSingleDuck(ctx, opts) {
-      const { sx, sy, vy, flapPhase, primary, accent, isPlayer, isStunned, isEliminated, isTurbo, turboEffect, name, animTime } = opts;
+      const { sx, sy, vy, flapPhase, primary, accent, spriteKey, isPlayer, isNemesis, isStunned, isEliminated, isTurbo, turboEffect, name, animTime } = opts;
+      const duckImg = spriteKey ? this._getSprite(spriteKey) : null;
       ctx.save();
       ctx.translate(sx, sy);
 
       if (isTurbo && !isEliminated) {
         if (turboEffect === 'shield') {
           ctx.strokeStyle = '#facc15';
-          ctx.fillStyle = 'rgba(250, 204, 21, 0.18)';
+          ctx.fillStyle = 'rgba(250, 204, 21, 0.2)';
           ctx.lineWidth = 3;
           ctx.beginPath();
-          ctx.arc(0, 0, 32, 0, Math.PI * 2);
+          ctx.arc(0, 0, isPlayer ? 44 : 38, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
         } else if (turboEffect === 'lift') {
           ctx.strokeStyle = '#38bdf8';
           ctx.lineWidth = 2.5;
           ctx.beginPath();
-          ctx.ellipse(0, 12, 26, 9, 0, 0, Math.PI * 2);
+          ctx.ellipse(0, 18, 34, 11, 0, 0, Math.PI * 2);
           ctx.stroke();
         } else {
-          ctx.fillStyle = 'rgba(239, 68, 68, 0.45)';
+          ctx.fillStyle = 'rgba(239, 68, 68, 0.5)';
           ctx.beginPath();
-          ctx.moveTo(-18, -8);
-          ctx.lineTo(-48 - Math.sin(animTime * 24) * 8, 0);
-          ctx.lineTo(-18, 8);
+          ctx.moveTo(-22, -10);
+          ctx.lineTo(-62 - Math.sin(animTime * 24) * 10, 0);
+          ctx.lineTo(-22, 10);
           ctx.closePath();
           ctx.fill();
         }
@@ -1189,6 +1515,66 @@
           ? Math.sin(animTime * 26) * 0.35
           : clamp(vy * 0.0012, -0.42, 0.42, 0);
       ctx.rotate(tilt);
+
+      if (duckImg) {
+        const drawW = isPlayer ? 94 : 84;
+        const drawH = drawW * (num(duckImg.naturalHeight, 240) / Math.max(1, num(duckImg.naturalWidth, 280)));
+        const flapY = isEliminated ? 0.92 : 1 + Math.sin(flapPhase) * 0.11;
+        const flapX = isEliminated ? 1.05 : 1 - Math.sin(flapPhase) * 0.04;
+        ctx.save();
+        ctx.scale(flapX, flapY);
+        ctx.drawImage(duckImg, -drawW * 0.5, -drawH * 0.5, drawW, drawH);
+        ctx.restore();
+
+        if (isEliminated) {
+          ctx.fillStyle = '#57534e';
+          ctx.beginPath();
+          ctx.arc(-8, 12, 8, 0, Math.PI * 2);
+          ctx.arc(10, 13, 7, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+
+        if (isStunned && !isEliminated) {
+          ctx.save();
+          ctx.fillStyle = '#fde047';
+          ctx.strokeStyle = '#18181b';
+          ctx.lineWidth = 1.5;
+          for (let s = 0; s < 3; s += 1) {
+            const ang = animTime * 7 + (s * Math.PI * 2) / 3;
+            const starX = sx + Math.cos(ang) * 22;
+            const starY = sy - 38 + Math.sin(ang) * 7;
+            ctx.beginPath();
+            ctx.arc(starX, starY, 4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        if (isPlayer) {
+          ctx.save();
+          ctx.font = 'bold 12px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.lineWidth = 3.5;
+          ctx.strokeStyle = 'rgba(24, 24, 27, 0.9)';
+          ctx.strokeText(name, sx, sy - 46);
+          ctx.fillStyle = '#fde047';
+          ctx.fillText(name, sx, sy - 46);
+          ctx.restore();
+        } else if (isNemesis) {
+          ctx.save();
+          ctx.font = 'bold 10px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = 'rgba(24, 24, 27, 0.85)';
+          ctx.strokeText(name, sx, sy - 42);
+          ctx.fillStyle = '#fca5a5';
+          ctx.fillText(name, sx, sy - 42);
+          ctx.restore();
+        }
+        return;
+      }
 
       ctx.fillStyle = primary;
       ctx.beginPath();
@@ -1516,6 +1902,8 @@
     RaceRenderer,
     drawRace,
     getThrowerHandPos,
+    resolvePlayerDuckSpriteKey,
+    SPRITE_MANIFEST,
     VIEWPORT,
     MARAWA_COLORS,
     SPECTATOR_TEMPLATES,

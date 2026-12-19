@@ -483,13 +483,22 @@ body {
 .duck-swatch {
   width: 60px;
   height: 60px;
+  padding: 4px;
   border-radius: 16px;
   display: grid;
   place-items: center;
+  overflow: hidden;
   font-size: 1.9rem;
   background: #1f2937;
   border: 3px solid #eab308;
   flex-shrink: 0;
+}
+
+.duck-swatch-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
 }
 
 .duck-identity {
